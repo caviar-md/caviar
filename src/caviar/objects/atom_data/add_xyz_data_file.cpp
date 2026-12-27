@@ -13,7 +13,7 @@
 // the top level of the CAVIAR distribution.
 //
 //========================================================================
-#include "caviar/caviar.hpp"
+#include "caviar/CAVIAR.hpp"
 #include "caviar/objects/atom_data.hpp"
 #include "caviar/utility/interpreter_io_headers.hpp"
 #include "caviar/interpreter/object_handler/preprocessors_new.hpp"

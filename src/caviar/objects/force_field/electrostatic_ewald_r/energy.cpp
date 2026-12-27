@@ -47,7 +47,46 @@ namespace caviar
         //    energy_r += charge_j * potential(j); // (neighlist) verlet_list and cell_list
         energy_r += charge_j * potential(pos[j]); // working (binlist) cell_list.
       }
-      return 0.5 * energy_r;
+      energy_r *= 0.5;
+
+      // potential() counts every pair in full. Correct the intramolecular pairs,
+      // in the same way as in calculate_acceleration().
+      if (lambda_is_set)
+      {
+        const unsigned pos_size = pos.size();
+        const auto &nlist = neighborlist->neighlist;
+        for (unsigned int i = 0; i < pos_size; ++i)
+        {
+#ifdef CAVIAR_WITH_MPI
+          if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
+            continue;
+#endif
+          const auto mol_i = atom_data->atom_struct_owned.molecule_index[i];
+          if (mol_i < 0)
+            continue;
+          const auto type_i = atom_data->atom_struct_owned.type[i];
+          for (auto j : nlist[i])
+          {
+            const bool is_ghost = j >= pos_size;
+            const auto &other = is_ghost ? atom_data->atom_struct_ghost.position : pos;
+            const unsigned k = is_ghost ? j - pos_size : j;
+            const auto mol_j = is_ghost ? atom_data->atom_struct_ghost.molecule_index[k] : atom_data->atom_struct_owned.molecule_index[k];
+            if (mol_i != mol_j)
+              continue;
+            const auto type_j = is_ghost ? atom_data->atom_struct_ghost.type[k] : atom_data->atom_struct_owned.type[k];
+            const auto r_ij = other[k] - pos[i];
+            const double r = std::sqrt(r_ij * r_ij);
+            if (r == 0)
+              continue;
+            // a ghost pair is met twice (once from each atom)
+            const double weight = is_ghost ? 0.5 : 1.0;
+            energy_r += weight * (lambda[type_i][type_j] - 1.0) * k_electrostatic *
+                        atom_data->atom_type_params.charge[type_i] *
+                        atom_data->atom_type_params.charge[type_j] / r;
+          }
+        }
+      }
+      return energy_r;
       // */
 
       /* // XXX working scheme with one sum on neighborlist

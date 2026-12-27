@@ -189,8 +189,6 @@ namespace caviar
       k_vector_sq.clear();
       field_k_coef.clear();
 
-      n_k_vectors = (2 * kx_max) * (2 * ky_max) * (2 * kz_max);
-
       // k_vector.reserve(n_k_vectors);
       // k_vector_sq.reserve(n_k_vectors);
       // field_k_coef.reserve(n_k_vectors);
@@ -220,6 +218,9 @@ namespace caviar
           }
         }
       }
+
+      // The loops above include both ends: (2*k_max+1)^3 - 1 vectors.
+      n_k_vectors = static_cast<int>(k_vector.size());
     }
 
   } // force_field

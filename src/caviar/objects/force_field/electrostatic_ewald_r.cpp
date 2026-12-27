@@ -125,7 +125,7 @@ namespace caviar
       double virialLocal = 0;
       const auto &nlist = neighborlist->neighlist;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned i = 0; i < pos_size; ++i)
       {
@@ -163,17 +163,11 @@ namespace caviar
             id_j = atom_data->atom_struct_owned.id[j];
             mol_index_j = atom_data->atom_struct_owned.molecule_index[j];
           }
-          double lambda_coef = 1.0;
-
-          if (lambda_is_set)
-          {
-            if (mol_index_i == mol_index_j)
-            {
-              if (lambda[type_i][type_j] == 0.0)
-                continue;
-              lambda_coef *= lambda[type_i][type_j];
-            }
-          }
+          // Scaling of intramolecular pairs: 0 excludes the pair. Atoms that
+          // are not part of a molecule have molecule_index -1.
+          double lambda_ij = 1.0;
+          if (lambda_is_set && mol_index_i >= 0 && mol_index_i == mol_index_j)
+            lambda_ij = lambda[type_i][type_j];
 
           const auto r_ij = pos_j - pos_i;
 
@@ -193,9 +187,12 @@ namespace caviar
 
           // const auto force = - k_electrostatic * charge_i * charge_j * sum_r;
 
-          const auto sum_r_x = (2 * alpha * FC_PIS_INV * std::exp(-alpha_sq * rijml_sq) + std::erfc(erfc_arg) / rijml_norm) * (1.0 / rijml_sq);
+          // The k-space sum contains every pair in full (erf part), so the real-space
+          // part is erfc + (lambda - 1). For an excluded pair this is -erf.
+          const auto screened = std::erfc(erfc_arg) + lambda_ij - 1.0;
+          const auto sum_r_x = (2 * alpha * FC_PIS_INV * std::exp(-alpha_sq * rijml_sq) + screened / rijml_norm) * (1.0 / rijml_sq);
 
-          auto forceCoef = -lambda_coef * k_electrostatic * charge_i * charge_j * sum_r_x;
+          auto forceCoef = - k_electrostatic * charge_i * charge_j * sum_r_x;
 
           ////
 
@@ -207,7 +204,16 @@ namespace caviar
 
           ////
 
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].x += force.x * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].y += force.y * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].z += force.z * mass_inv_i;
+#else
           atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
           if (!is_ghost)
           {
             const auto mass_inv_j = atom_data->atom_type_params.mass_inv[type_j];
