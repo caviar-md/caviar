@@ -63,9 +63,7 @@ namespace caviar
 
     unsigned int num_local_atoms = atom_struct_owned.id.size();
 
-#ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
-#endif
+    // serial: the loop appends to shared vectors
     for (unsigned int i = 0; i < num_local_atoms; ++i)
     {
       const auto xlc = pos[i].x < x_llow;
