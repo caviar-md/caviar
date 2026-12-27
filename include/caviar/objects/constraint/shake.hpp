@@ -39,6 +39,9 @@ namespace caviar
       ~Shake();
       bool read(class caviar::interpreter::Parser *);
 
+      // RATTLE velocity stage: removes velocities along the constrained bonds
+      virtual void fix_velocity(int64_t timestep, bool &recalculate_temperature);
+
       void apply_shake(int64_t);
 
       void update_velocity_after_shake(int64_t);

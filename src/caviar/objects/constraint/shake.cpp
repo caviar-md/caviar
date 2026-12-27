@@ -201,7 +201,9 @@ namespace caviar
 
             // test1+= (force_val) * std::sqrt(r2);
             // test2+= (force_val) * std::sqrt(dot);
-            virialConstraintLocal += (force_val)*std::sqrt(dr_old * dr_old);
+            // With the velocities constrained (fix_velocity), the position
+            // correction is F dt^2 / (2 m), so the force is twice 'force_val'.
+            virialConstraintLocal += 2.0 * force_val * std::sqrt(dr_old * dr_old);
 
             pos[k1] -= fc * mass_inv_k1;
             pos[k2] += fc * mass_inv_k2;
@@ -213,7 +215,7 @@ namespace caviar
             if (bond_type[atomic_bond_vector[j].type] == 0)
               continue;
 
-            int k1 = atomic_bond_vector[j].id_1, k2 = atomic_bond_vector[j].id_2;
+            int k1 = atom_data->atom_id_to_index[atomic_bond_vector[j].id_1], k2 = atom_data->atom_id_to_index[atomic_bond_vector[j].id_2];
 
             auto d = atomic_bond_vector[j].length;
 
@@ -256,6 +258,48 @@ namespace caviar
       //
       // =====================
       update_velocity_after_shake(-1);
+    }
+
+    void Shake::fix_velocity(int64_t, bool &recalculate_temperature)
+    {
+      FC_OBJECT_VERIFY_SETTINGS
+
+      const auto &pos = atom_data->atom_struct_owned.position;
+      auto &vel = atom_data->atom_struct_owned.velocity;
+      const auto &type = atom_data->atom_struct_owned.type;
+
+      for (auto &molecule : atom_data->molecule_struct_owned)
+      {
+        if (molecule.ghost)
+          continue;
+
+        double error_max = 1.0;
+        for (int counter = 0; error_max > error_tolerance; ++counter)
+        {
+          if (counter > iteration_max)
+            error->all(FC_FILE_LINE_FUNC, "Velocity iteration didn't converge");
+
+          error_max = 0.0;
+          for (auto &bond : molecule.atomic_bond_vector)
+          {
+            if (bond_type[bond.type] == 0)
+              continue;
+            const int k1 = atom_data->atom_id_to_index[bond.id_1], k2 = atom_data->atom_id_to_index[bond.id_2];
+            const double mass_inv_1 = atom_data->atom_type_params.mass_inv[type[k1]];
+            const double mass_inv_2 = atom_data->atom_type_params.mass_inv[type[k2]];
+            const auto dr = domain->fix_distance(pos[k1] - pos[k2]);
+            const double r2 = dr * dr;
+            const double rv = dr * (vel[k1] - vel[k2]);
+            const double err = std::abs(rv) * dt / r2; // relative length change in one step
+            if (err > error_max)
+              error_max = err;
+            const double mu = rv / (r2 * (mass_inv_1 + mass_inv_2));
+            vel[k1] -= (mu * mass_inv_1) * dr;
+            vel[k2] += (mu * mass_inv_2) * dr;
+          }
+        }
+      }
+      recalculate_temperature = true;
     }
 
     void Shake::update_velocity_after_shake(int64_t)
