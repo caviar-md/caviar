@@ -15,3 +15,15 @@ Categories of the tests:
 - run with all permutations of cmake options.
 
 
+
+## t5-ewald-forces
+
+`python3 tests/t5-ewald-forces/run.py /path/to/CAVIAR` (needs numpy).
+Compares Ewald accelerations, with and without the dipole term, against an
+independent sum.
+
+## t6-pressure
+
+`python3 tests/t6-pressure/run.py /path/to/CAVIAR` (needs numpy).
+Ewald virial with rigid water against a numerical volume derivative, the kinetic
+pressure term, and forces after the barostat has changed the box.

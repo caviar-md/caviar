@@ -206,9 +206,9 @@ namespace caviar
 
       // std::cout << "xi_fix: " << xi << std::endl;
 
-      domain->scale_position(xi, scale_axis);
+      atom_data->scale_position(xi, scale_axis); // needs the old box
 
-      atom_data->scale_position(xi, scale_axis);
+      domain->scale_position(xi, scale_axis);
 
       for (unsigned int i = 0; i < force_field.size(); ++i)
         force_field[i]->scale_position(xi, scale_axis);
