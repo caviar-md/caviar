@@ -288,7 +288,9 @@ namespace caviar
     // p2 = (virialConstraint + virialExternalForce + virialForce) / (3.0 * volume);
     p2 = (virialConstraint + 0 + virialForce) / (3.0 * volume);
 
-    double p1 = (Num_active * k_b * temperature_mpi_domain()) / volume;
+    // 2K/(3V). Writing it as N k_b T / V is wrong with constraints, because T
+    // is computed from the reduced number of degrees of freedom.
+    double p1 = 2.0 * kinetic_energy_mpi_domain() / (3.0 * volume);
 
     pressure_mpi_domain_ = p1 + p2;
 
