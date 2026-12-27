@@ -777,105 +777,50 @@ namespace caviar
 
     int num_atoms = atom_struct_owned.position.size();
     bool x_axis = (scale_axis.x == 1 ? true : false);
-    bool y_axis = (scale_axis.x == 1 ? true : false);
-    bool z_axis = (scale_axis.x == 1 ? true : false);
-    bool atomic_scale = true;
-    if (atomic_scale)
+    bool y_axis = (scale_axis.y == 1 ? true : false);
+    bool z_axis = (scale_axis.z == 1 ? true : false);
+    // Molecules are moved as a whole (their centre of mass is scaled), so that
+    // bond lengths are not changed. Atoms outside molecules are scaled directly.
+    // This has to be called before the domain is scaled. Not for domain
+    // decomposition with molecules shared between processes.
+    auto &pos = atom_struct_owned.position;
+    const auto &mol = atom_struct_owned.molecule_index;
+    const auto &type = atom_struct_owned.type;
+
+    std::vector<caviar::Vector3d<double>> first(molecule_struct_owned.size()), sum(molecule_struct_owned.size(), {0, 0, 0});
+    std::vector<double> mass(molecule_struct_owned.size(), 0.0);
+    for (int i = 0; i < num_atoms; ++i)
     {
-      for (int i = 0; i < num_atoms; ++i)
-      {
-#ifdef CAVIAR_WITH_MPI
-        if (atom_struct_owned.mpi_rank[i] != my_mpi_rank)
-          continue;
-#endif
-        if (x_axis)
-          atom_struct_owned.position[i].x *= xi;
-        if (y_axis)
-          atom_struct_owned.position[i].y *= xi;
-        if (z_axis)
-          atom_struct_owned.position[i].z *= xi;
-      }
-    }
-    else
-    {
-
-      for (int i = 0; i < num_atoms; ++i)
-      {
-#ifdef CAVIAR_WITH_MPI
-        if (atom_struct_owned.mpi_rank[i] != my_mpi_rank)
-          continue;
-#endif
-        if (atom_struct_owned.molecule_index[i] > -1)
-          continue; // excluding molecules
-
-        if (x_axis)
-          atom_struct_owned.position[i].x *= xi;
-        if (y_axis)
-          atom_struct_owned.position[i].y *= xi;
-        if (z_axis)
-          atom_struct_owned.position[i].z *= xi;
-      }
-
-      unsigned num_local_molecules = molecule_struct_owned.size();
-      for (unsigned m = 0; m < num_local_molecules; ++m)
-      {
-
-        if (molecule_struct_owned[m].ghost)
-          continue;
-
-        Vector3d<double> cm{0, 0, 0}; // center of molecule
-        int molecule_size = molecule_struct_owned[m].atom_list.size();
-        for (int n = 0; n < molecule_size; ++n)
-        {
-          int atom_id = molecule_struct_owned[m].atom_list[n];
-          cm += atom_struct_owned.position[atom_id_to_index[atom_id]];
-        }
-        cm /= molecule_size;
-
-        Vector3d<double> cm_new{cm.x, cm.y, cm.z};
-        if (x_axis)
-          cm_new.x *= xi;
-        if (y_axis)
-          cm_new.y *= xi;
-        if (z_axis)
-          cm_new.z *= xi;
-
-        auto cm_diff = cm_new - cm;
-
-        for (int n = 0; n < molecule_size; ++n)
-        {
-          int atom_id = molecule_struct_owned[m].atom_list[n];
-          int ix = atom_id_to_index[atom_id];
-
-          if (x_axis)
-            atom_struct_owned.position[ix].x += cm_diff.x;
-          if (y_axis)
-            atom_struct_owned.position[ix].y += cm_diff.y;
-          if (z_axis)
-            atom_struct_owned.position[ix].z += cm_diff.z;
-        }
-      }
+      const int m = mol[i];
+      if (m < 0)
+        continue;
+      if (mass[m] == 0)
+        first[m] = pos[i];
+      const double mass_i = atom_type_params.mass[type[i]];
+      sum[m] += mass_i * domain->fix_distance(pos[i] - first[m]);
+      mass[m] += mass_i;
     }
 
-    // for (unsigned m = 0; m < molecule_struct_owned.size(); ++m)
-    // {
-
-    //   if (molecule_struct_owned[m].ghost)
-    //     continue;
-
-    //   auto &atomic_bond_vector = molecule_struct_owned[m].atomic_bond_vector;
-    //   for (unsigned int j = 0; j < atomic_bond_vector.size(); j++)
-    //   {
-    //     int id_1 = atomic_bond_vector[j].id_1, id_2 = atomic_bond_vector[j].id_2;
-    //     if (id_1 > 2 && id_2 > 2) continue;
-    //     int k1 = atom_id_to_index[id_1], k2 = atom_id_to_index[id_2];
-
-    //     double d = atomic_bond_vector[j].length;
-
-    //     auto dr = domain->fix_distance(atom_struct_owned.position[k1] - atom_struct_owned.position[k2]);
-    //     std::cout << "A id_1: " << id_1 << " id_2: " <<  id_2 << " dr:" <<  std::sqrt(dr*dr)<< std::endl;
-    //   }
-    // }
+    for (int i = 0; i < num_atoms; ++i)
+    {
+#ifdef CAVIAR_WITH_MPI
+      if (atom_struct_owned.mpi_rank[i] != my_mpi_rank)
+        continue;
+#endif
+      auto centre = pos[i];
+      const int m = mol[i];
+      if (m >= 0)
+      {
+        const auto com = first[m] + sum[m] * (1.0 / mass[m]);
+        centre = pos[i] - domain->fix_distance(pos[i] - com); // periodic image next to atom i
+      }
+      if (x_axis)
+        pos[i].x += (xi - 1.0) * centre.x;
+      if (y_axis)
+        pos[i].y += (xi - 1.0) * centre.y;
+      if (z_axis)
+        pos[i].z += (xi - 1.0) * centre.z;
+    }
   }
 
 }
