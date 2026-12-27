@@ -386,8 +386,8 @@ namespace caviar
   void Domain::scale_position(double xi, caviar::Vector3d<int> scale_axis)
   {
     bool x_axis = (scale_axis.x == 1 ? true : false);
-    bool y_axis = (scale_axis.x == 1 ? true : false);
-    bool z_axis = (scale_axis.x == 1 ? true : false);
+    bool y_axis = (scale_axis.y == 1 ? true : false);
+    bool z_axis = (scale_axis.z == 1 ? true : false);
 
     if (x_axis)
     {
