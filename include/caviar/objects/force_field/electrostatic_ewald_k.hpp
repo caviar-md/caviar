@@ -62,6 +62,7 @@ namespace caviar
 
       int n_k_vectors;
       bool initialized, calculated_once;
+      Vector3d<double> box_size; // box for which the k vectors were made
       void initialize();
       void make_k_vectors();
       void calculate_alpha();
@@ -82,6 +83,10 @@ namespace caviar
 
       std::vector<std::complex<double>> potential_k_coef_cmplx; // depends on the positions...
       void calculate_potential_k_coef_cmplx();                  // ...of the particles in each time step
+
+      // exp(i k.r) for one position and the second half of 'k_vector', i.e. one
+      // of each (k, -k) pair: re[n], im[n] belong to k_vector[n_k_vectors/2 + n].
+      void calculate_half_space_phases(const Vector3d<double> &r, double *re, double *im) const;
 
       bool dipole;
       double epsilon_dipole;

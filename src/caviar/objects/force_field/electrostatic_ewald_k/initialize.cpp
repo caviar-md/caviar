@@ -31,17 +31,21 @@ namespace caviar
 
     void Electrostatic_ewald_k::initialize()
     {
-      if (!calculated_once)
+      // the k vectors and prefactors have to follow the box (e.g. with a barostat)
+      const auto size = domain->size_global;
+      const bool first_time = !calculated_once;
+      if (first_time || size.x != box_size.x || size.y != box_size.y || size.z != box_size.z)
       {
         calculated_once = true;
+        box_size = size;
 
         const auto bc = domain->boundary_condition;
         const auto bc_sum = bc.x + bc.y + bc.z;
-        if (bc_sum < 2)
+        if (first_time && bc_sum < 2)
           output->warning("Electrostatic_ewald_k:: domain boundary "
                           "condition has to be periodic in at least two dimensions. It doesn't "
                           "affect 'Electrostatic_ewald_k' but it will affect 'Electrostatic_ewald_r'.");
-        if (bc_sum == 2 && slab_geometry == false)
+        if (first_time && bc_sum == 2 && slab_geometry == false)
         {
           output->warning(" Note that an ewald slab correction is needed to gain "
                           "correct results when there's two dim. periodic boundary condition.");
@@ -68,7 +72,7 @@ namespace caviar
           if ((bc.z == 0) && (slab_normal_axis == 2))
             inconsistency = false;
 
-          if (inconsistency)
+          if (first_time && inconsistency)
             output->warning(" There's an inconsistency between 'slab_normal_axis' "
                             "and boundary condition. 'slab_normal_axis' should be non-periodic");
         }
@@ -115,23 +119,60 @@ namespace caviar
       dipole_field_vector = -dipole_sum * dipole_coef;
     }
 
+    void Electrostatic_ewald_k::calculate_half_space_phases(const Vector3d<double> &r, double *re, double *im) const
+    {
+      // exp(i k.r) = ex^kx * ey^ky * ez^kz, so only three sin/cos pairs are
+      // needed per position. The powers are built by repeated multiplication.
+      thread_local std::vector<std::complex<double>> ex, ey, ez;
+      const auto powers = [](std::vector<std::complex<double>> &e, int k_max, double angle)
+      {
+        e.resize(2 * k_max + 1);
+        const std::complex<double> step(std::cos(angle), std::sin(angle));
+        e[k_max] = 1.0;
+        for (int m = 1; m <= k_max; ++m)
+        {
+          e[k_max + m] = e[k_max + m - 1] * step;
+          e[k_max - m] = std::conj(e[k_max + m]);
+        }
+      };
+      powers(ex, kx_max, FC_2PI * lx_inv * r.x);
+      powers(ey, ky_max, FC_2PI * ly_inv * r.y);
+      powers(ez, kz_max, FC_2PI * lz_inv * r.z);
+
+      // Same order as in make_k_vectors(), starting just after k = 0.
+      int n = 0;
+      for (int kx = 0; kx <= kx_max; ++kx)
+      {
+        for (int ky = (kx == 0 ? 0 : -ky_max); ky <= ky_max; ++ky)
+        {
+          const auto exy = ex[kx_max + kx] * ey[ky_max + ky];
+          const double a = exy.real(), b = exy.imag();
+          for (int kz = (kx == 0 && ky == 0 ? 1 : -kz_max); kz <= kz_max; ++kz, ++n)
+          {
+            const auto z = ez[kz_max + kz];
+            re[n] = a * z.real() - b * z.imag();
+            im[n] = a * z.imag() + b * z.real();
+          }
+        }
+      }
+    }
+
     void Electrostatic_ewald_k::calculate_potential_k_coef_cmplx()
     {
-      static std::complex<double> ii(0.0, 1.0);
       const auto &pos = atom_data->atom_struct_owned.position;
-      const auto pos_size = pos.size();
-      potential_k_coef_cmplx.resize(n_k_vectors);
+      const int pos_size = static_cast<int>(pos.size());
+      const int half = n_k_vectors / 2;
+      std::vector<double> sum_re(half, 0.0), sum_im(half, 0.0);
 
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel
 #endif
-      for (int k = 0; k < n_k_vectors; ++k)
       {
-        const auto k_vector_k = k_vector[k];
-
-        std::complex<double> rho(0, 0);
-
-        for (unsigned int j = 0; j < pos_size; ++j)
+        std::vector<double> re(half), im(half), my_re(half, 0.0), my_im(half, 0.0);
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp for nowait
+#endif
+        for (int j = 0; j < pos_size; ++j)
         {
 #ifdef CAVIAR_WITH_MPI
           if (atom_data->atom_struct_owned.mpi_rank[j] != my_mpi_rank)
@@ -139,10 +180,29 @@ namespace caviar
 #endif
           const auto type_j = atom_data->atom_struct_owned.type[j];
           const auto charge_j = atom_data->atom_type_params.charge[type_j];
-
-          rho += charge_j * std::exp(ii * (k_vector_k * pos[j]));
+          calculate_half_space_phases(pos[j], re.data(), im.data());
+          for (int n = 0; n < half; ++n)
+          {
+            my_re[n] += charge_j * re[n];
+            my_im[n] += charge_j * im[n];
+          }
         }
-        potential_k_coef_cmplx[k] = rho;
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp critical
+#endif
+        for (int n = 0; n < half; ++n)
+        {
+          sum_re[n] += my_re[n];
+          sum_im[n] += my_im[n];
+        }
+      }
+
+      // the charges are real, so S(-k) = conj(S(k))
+      potential_k_coef_cmplx.resize(n_k_vectors);
+      for (int n = 0; n < half; ++n)
+      {
+        potential_k_coef_cmplx[half + n] = {sum_re[n], sum_im[n]};
+        potential_k_coef_cmplx[half - 1 - n] = {sum_re[n], -sum_im[n]};
       }
     }
 

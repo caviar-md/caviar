@@ -187,49 +187,76 @@ namespace caviar
       */
 
       // XXX Working scheme of the order N. Best one.
-      ///*
+      // k and -k give the same force, so only half of the k vectors are summed.
       const auto &pos = atom_data->atom_struct_owned.position;
-      static std::complex<double> ii(0.0, 1.0);
+      const int pos_size = static_cast<int>(pos.size());
+      const int half = n_k_vectors / 2;
+      const bool get_pressure_process = atom_data->get_pressure_process();
 
-      bool get_pressure_process = atom_data->get_pressure_process();
-
-      for (int k = 0; k < n_k_vectors; ++k)
+      // coef[n] * S(k_n), shared by all atoms
+      std::vector<double> c_re(half), c_im(half), kx(half), ky(half), kz(half);
+      for (int n = 0; n < half; ++n)
       {
+        const int k = half + n;
+        c_re[n] = field_k_coef[k] * potential_k_coef_cmplx[k].real();
+        c_im[n] = field_k_coef[k] * potential_k_coef_cmplx[k].imag();
+        kx[n] = k_vector[k].x;
+        ky[n] = k_vector[k].y;
+        kz[n] = k_vector[k].z;
+      }
 
-        const auto sum_j_c = std::conj(potential_k_coef_cmplx[k]);
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel
 #endif
-        for (unsigned int i = 0; i < pos.size(); ++i)
+      {
+        std::vector<double> re(half), im(half);
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp for
+#endif
+        for (int i = 0; i < pos_size; ++i)
         {
 #ifdef CAVIAR_WITH_MPI
           if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
             continue;
 #endif
-
           const auto type_i = atom_data->atom_struct_owned.type[i];
           const auto charge_i = atom_data->atom_type_params.charge[type_i];
           const auto mass_inv_i = atom_data->atom_type_params.mass_inv[type_i];
 
-          const double sum_j = std::imag(sum_j_c * std::exp(ii * (k_vector[k] * pos[i])));
-          const auto sum_k = FC_4PI * field_k_coef[k] * k_vector[k] * sum_j;
-
-          auto force = k_electrostatic * charge_i * l_xyz_inv * sum_k;
+          calculate_half_space_phases(pos[i], re.data(), im.data());
+          double fx = 0, fy = 0, fz = 0;
+          for (int n = 0; n < half; ++n)
+          {
+            const double w = c_re[n] * im[n] - c_im[n] * re[n]; // Im(conj(S) exp(ik.r))
+            fx += kx[n] * w;
+            fy += ky[n] * w;
+            fz += kz[n] * w;
+          }
+          auto force = (2.0 * k_electrostatic * charge_i * l_xyz_inv * FC_4PI) * Vector3d<double>{fx, fy, fz};
 
           if (dipole)
           {
             force += charge_i * dipole_field_vector;
           }
 
-          if (get_pressure_process)
-          {
-            atom_data->add_to_external_virial(force, i);
-            // or ???
-            // atom_data->add_to_external_virial(force, i, p_i);
-          }
-
           atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
         }
+      }
+
+      // Reciprocal-space virial: sum_k E(k) (1 - k^2 / (2 alpha^2)), where E(k)
+      // is the energy of one k vector. It is added to the trace of the virial.
+      if (get_pressure_process)
+      {
+        double virial = 0;
+        for (int n = 0; n < half; ++n)
+        {
+          const int k = half + n;
+          const double e_k = FC_4PI * k_electrostatic * l_xyz_inv * field_k_coef[k] * std::norm(potential_k_coef_cmplx[k]);
+          virial += e_k * (1.0 - k_vector_sq[k] / (2.0 * alpha * alpha));
+        }
+        if (dipole) // equal to the dipole energy
+          virial += 0.5 * dipole_coef * (dipole_sum * dipole_sum);
+        atom_data->virialForce += virial;
       }
       //*/
 
