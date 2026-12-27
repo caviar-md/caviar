@@ -370,7 +370,7 @@ namespace caviar
       // auto &mol_index = atom_data->atom_struct_owned.molecule_index;
 
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned int i = 0; i < nlist.size(); ++i)
       {
@@ -457,7 +457,16 @@ namespace caviar
           }
           auto force = forceCoef * dr;
 
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].x += force.x * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].y += force.y * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].z += force.z * mass_inv_i;
+#else
           atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
 
           // if (atom_data->pressure_process)
           //   atom_data->add_to_pressure(force*dr);
