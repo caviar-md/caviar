@@ -84,7 +84,7 @@ def script(atoms, box, steps, seed=1, grid=32, order=4, out_step=50, restraints=
 
     alpha = 3.12341 / 9.0   # erfc(alpha * 9 A) = 1e-5 = ewald-rtol
     s += ["force_field electrostatic_ewald_r er", "er set_atom_data adata", "er set_neighborlist neigh",
-          f"er k_electrostatic {KE}", f"er alpha {alpha:.6f}"]
+          f"er k_electrostatic {KE}", f"er alpha {alpha:.6f}", "er cutoff 9.0"]
     s += [f"er lambda {i} {j} 0.0" for i in range(4) for j in range(4)]
     s += ["force_field electrostatic_pme pme", "pme set_atom_data adata", "pme set_domain dom",
           f"pme k_electrostatic {KE}", f"pme alpha {alpha:.6f}", f"pme grid {grid}", f"pme order {order}"]

@@ -13,6 +13,8 @@
 // the top level of the CAVIAR distribution.
 //
 //========================================================================
+#include <algorithm>
+#include <cmath>
 #include "caviar/CAVIAR.hpp"
 
 #include "caviar/objects/neighborlist.hpp"
@@ -120,7 +122,8 @@ namespace caviar
     unsigned int pos_size = pos.size();
     unsigned int ghost_size = ghost_pos.size();
 
-    if (pos_size != pos_old.size() || ghost_size != ghost_pos_old.size())
+    // newly chosen ghosts have new indices
+    if (pos_size != pos_old.size() || ghost_size != ghost_pos_old.size() || atom_data->ghost_version != ghost_version_old)
     {
       return true;
     }
@@ -280,10 +283,70 @@ namespace caviar
     const auto &pos = atom_data->atom_struct_owned.position;
     const auto &pos_ghost = atom_data->atom_struct_ghost.position;
     const auto cutoff_extra_sq = cutoff_extra * cutoff_extra;
-    const auto pos_size = pos.size();
+    const int pos_size = static_cast<int>(pos.size());
+    const int total = pos_size + static_cast<int>(pos_ghost.size());
     neighlist.resize(pos_size);
-    // std::cout << cutoff_extra_sq << std::endl;
-    for (unsigned int i = 0; i < pos_size; ++i)
+    if (total == 0)
+      return;
+
+    // Owned and ghost atoms are sorted into cells, so that only nearby atoms are
+    // tested. The ghosts are the periodic images, so no wrapping is needed here.
+    // The lists are the same (and in the same order) as from testing all pairs.
+    const auto position = [&](int a) -> const Vector3d<double> & { return a < pos_size ? pos[a] : pos_ghost[a - pos_size]; };
+    Vector3d<double> low = position(0), high = position(0);
+    for (int a = 0; a < total; ++a)
+    {
+      const auto &p = position(a);
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+        error->all(FC_FILE_LINE_FUNC, "An atom position is not finite. The simulation is unstable.");
+      low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+      high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+
+    double width = 0.5 * cutoff_extra;
+    int n[3];
+    while (true) // wider cells if the atoms are very spread out
+    {
+      const double extent[3] = {high.x - low.x, high.y - low.y, high.z - low.z};
+      double cells = 1;
+      for (int d = 0; d < 3; ++d)
+        cells *= std::floor(extent[d] / width) + 1;
+      if (cells <= 4.0 * total + 1000)
+      {
+        for (int d = 0; d < 3; ++d)
+          n[d] = static_cast<int>(std::floor(extent[d] / width)) + 1;
+        break;
+      }
+      width *= 1.5;
+    }
+    const int reach = static_cast<int>(std::ceil(cutoff_extra / width));
+    const auto cell_of = [&](const Vector3d<double> &p, int c[3]) {
+      c[0] = std::min(n[0] - 1, static_cast<int>((p.x - low.x) / width));
+      c[1] = std::min(n[1] - 1, static_cast<int>((p.y - low.y) / width));
+      c[2] = std::min(n[2] - 1, static_cast<int>((p.z - low.z) / width));
+    };
+
+    // counting sort: atoms of cell m are sorted[start[m]] .. sorted[start[m+1]-1]
+    std::vector<int> cell(total), start(static_cast<std::size_t>(n[0]) * n[1] * n[2] + 1, 0), sorted(total);
+    for (int a = 0; a < total; ++a)
+    {
+      int c[3];
+      cell_of(position(a), c);
+      cell[a] = (c[0] * n[1] + c[1]) * n[2] + c[2];
+      ++start[cell[a] + 1];
+    }
+    for (std::size_t m = 1; m < start.size(); ++m)
+      start[m] += start[m - 1];
+    {
+      auto next = start;
+      for (int a = 0; a < total; ++a)
+        sorted[next[cell[a]]++] = a;
+    }
+
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp parallel for
+#endif
+    for (int i = 0; i < pos_size; ++i)
     {
       neighlist[i].clear();
 
@@ -291,30 +354,34 @@ namespace caviar
       if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
         continue;
 #endif
-      for (unsigned int j = i + 1; j < pos_size; ++j)
-      {
+      int c[3];
+      cell_of(pos[i], c);
+      for (int x = std::max(0, c[0] - reach); x <= std::min(n[0] - 1, c[0] + reach); ++x)
+        for (int y = std::max(0, c[1] - reach); y <= std::min(n[1] - 1, c[1] + reach); ++y)
+        {
+          const std::size_t row = (static_cast<std::size_t>(x) * n[1] + y) * n[2];
+          const int first = start[row + std::max(0, c[2] - reach)];
+          const int last = start[row + std::min(n[2] - 1, c[2] + reach) + 1];
+          for (int m = first; m < last; ++m)
+          {
+            const int j = sorted[m];
+            if (j <= i) // ghosts have indices above all owned atoms
+              continue;
 #ifdef CAVIAR_WITH_MPI
-        if (atom_data->atom_struct_owned.mpi_rank[j] != my_mpi_rank)
-          continue;
+            if (j < pos_size && atom_data->atom_struct_owned.mpi_rank[j] != my_mpi_rank)
+              continue;
 #endif
-        auto dr = pos[j] - pos[i];
-        if (dr * dr < cutoff_extra_sq)
-        {
-          neighlist[i].emplace_back(j);
+            const auto dr = position(j) - pos[i];
+            if (dr * dr < cutoff_extra_sq)
+              neighlist[i].emplace_back(j);
+          }
         }
-      }
-      for (unsigned int j = 0; j < pos_ghost.size(); ++j)
-      {
-        auto dr = pos_ghost[j] - pos[i];
-        if (dr * dr < cutoff_extra_sq)
-        {
-          neighlist[i].emplace_back(j + pos_size);
-        }
-      }
+      std::sort(neighlist[i].begin(), neighlist[i].end());
     }
 
     pos_old = pos;
     ghost_pos_old = pos_ghost;
+    ghost_version_old = atom_data->ghost_version;
 #ifdef CAVIAR_WITH_MPI
     mpi_rank_old = atom_data->atom_struct_owned.mpi_rank;
 #endif
@@ -345,6 +412,14 @@ namespace caviar
 
     const auto &pos = atom_data->atom_struct_owned.position;
     pos_old.resize(pos.size());
+
+    // Ghosts may be kept while nothing moves farther than half the skin, if they
+    // reach at least as far as this list. With several lists the shortest skin
+    // counts; a list without skin needs new ghosts in every step.
+    const double reuse = !rebuild_test && atom_data->ghost_cutoff >= cutoff_extra ? 0.5 * (cutoff_extra - cutoff) : 0.0;
+    if (!atom_data->ghost_reuse_distance_set || reuse < atom_data->ghost_reuse_distance)
+      atom_data->ghost_reuse_distance = reuse;
+    atom_data->ghost_reuse_distance_set = true;
 
     //============================================
     //               cell_list init
@@ -575,6 +650,7 @@ namespace caviar
 
     pos_old = pos;
     ghost_pos_old = pos_ghost;
+    ghost_version_old = atom_data->ghost_version;
 #ifdef CAVIAR_WITH_MPI
     mpi_rank_old = atom_data->atom_struct_owned.mpi_rank;
 #endif

@@ -83,7 +83,7 @@ def reference(types, x):
         cmd(f"set atom {i+1} mol {mol[i]+1} charge {Q[t]*qs:.10f}")
     for t in range(4):
         cmd(f"mass {t+1} {MASS[t]}")
-    cmd(f"pair_style lj/cut/coul/long {RC} {RC*1.0523}")
+    cmd(f"pair_style lj/cut/coul/long {RC} {RC}")   # as "cutoff 9.0" of electrostatic_ewald_r
     cmd("pair_modify table 0")
     for i in range(4):
         for j in range(i, 4):

@@ -158,6 +158,7 @@ namespace caviar
      * position of the ghost particles at the previous verlet list generation step
      */
     std::vector<Vector3d<double>> ghost_pos_old;
+    long ghost_version_old = -1; // atom_data->ghost_version of the current list
 
     /**
      * position of the particles at the previous verlet list generation step

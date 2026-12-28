@@ -50,3 +50,9 @@ the equation of motion.
 `python3 tests/t10-gromacs/compare.py /path/to/CAVIAR conf.gro` compares forces
 with GROMACS (needs `gmx`). `python3 tests/t11-pull/run.py /path/to/CAVIAR`
 checks the position restraints and the pull.
+
+## t12-neighborlist
+
+`python3 tests/t12-neighborlist/run.py /path/to/CAVIAR conf.gro` (needs numpy).
+A normal run must give the same trajectory as one that chooses the ghost atoms
+and rebuilds the neighbor list in every step (`neigh rebuild_test`).

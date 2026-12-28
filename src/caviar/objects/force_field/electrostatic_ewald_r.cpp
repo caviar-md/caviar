@@ -32,6 +32,7 @@ namespace caviar
     Electrostatic_ewald_r::Electrostatic_ewald_r(CAVIAR *fptr) : Force_field{fptr},
                                                                  k_electrostatic{1.0}
     {
+      cutoff = 0; // 0: every pair of the neighbor list
       FC_OBJECT_INITIALIZE_INFO
       alpha = 1.0;
     }
@@ -181,7 +182,9 @@ namespace caviar
           const auto rijml_norm = std::sqrt(rijml_sq);
           const auto erfc_arg = alpha * rijml_norm;
 
-          // if (erfc_arg > erfc_cutoff) continue;
+          // Excluded pairs are always treated: their correction has no cutoff.
+          if (cutoff > 0 && rijml_sq > cutoff * cutoff && lambda_ij == 1.0)
+            continue;
 
           // const auto sum_r = (2 * alpha * FC_PIS_INV * std::exp(-alpha_sq * rijml_sq) + std::erfc(erfc_arg) / rijml_norm) * (rijml / rijml_sq);
 

@@ -23,12 +23,64 @@
 namespace caviar
 {
 
+  // True if the set of ghosts is still complete: nothing has moved farther than
+  // ghost_reuse_distance since they were chosen, and the box is the same.
+  // Atoms are only wrapped back into the box when this is false (see
+  // exchange_owned_single_md_domain), so in between they may be slightly outside.
+  bool Atom_data::ghosts_are_reusable()
+  {
+#ifdef CAVIAR_WITH_MPI
+    return false;
+#else
+    const auto &pos = atom_struct_owned.position;
+    const auto size = domain->size_global;
+    if (ghost_reuse_distance <= 0 || pos.size() != ghost_reference.size() ||
+        size.x != ghost_box.x || size.y != ghost_box.y || size.z != ghost_box.z)
+      return false;
+
+    const double limit = ghost_reuse_distance * ghost_reuse_distance;
+    for (std::size_t i = 0; i < pos.size(); ++i)
+    {
+      const auto moved = pos[i] - ghost_reference[i];
+      if (moved * moved > limit)
+        return false;
+    }
+    return true;
+#endif
+  }
+
+  // moves the existing ghosts with their atoms
+  bool Atom_data::reuse_ghosts()
+  {
+    if (!ghosts_are_reusable())
+      return false;
+    const auto &pos = atom_struct_owned.position;
+
+    for (std::size_t k = 0; k < ghost_parent.size(); ++k)
+    {
+      const auto i = ghost_parent[k];
+      atom_struct_ghost.position[k] = pos[i] + ghost_shift[k];
+      if (make_ghost_velocity)
+        atom_struct_ghost.velocity[k] = atom_struct_owned.velocity[i];
+    }
+    return true;
+  }
+
   void Atom_data::exchange_ghost_single_md_domain(long) // timestep
   {
 #if defined(CAVIAR_SINGLE_MPI_MD_DOMAIN)
     if (domain->me != 0)
       return;
 #endif
+
+    if (reuse_ghosts())
+      return;
+
+    ++ghost_version;
+    ghost_parent.clear();
+    ghost_shift.clear();
+    ghost_reference = atom_struct_owned.position;
+    ghost_box = domain->size_global;
 
     atom_struct_ghost.position.clear();
     atom_struct_ghost.velocity.clear();
@@ -94,6 +146,8 @@ namespace caviar
         z_val = +1;
       else
         z_val = 0;
+
+      const auto first_ghost = g_pos.size();
 
       x_val *= bc.x;
       y_val *= bc.y;
@@ -211,6 +265,12 @@ namespace caviar
           g_type.emplace_back(type[i]);
           g_m_index.emplace_back(m_index[i]);
         }
+      }
+
+      for (auto k = first_ghost; k < g_pos.size(); ++k)
+      {
+        ghost_parent.push_back(i);
+        ghost_shift.push_back(g_pos[k] - pos[i]);
       }
     }
   }

@@ -613,6 +613,24 @@ namespace caviar
     double ghost_cutoff;
 
     /**
+     * If positive, the ghost atoms are only chosen again when some atom has
+     * moved farther than this (set by the neighbor list to half its skin); in
+     * between, their positions are updated. 0: choose them in every step.
+     */
+    double ghost_reuse_distance = 0;
+    bool ghost_reuse_distance_set = false;
+    long ghost_version = 0; // increases each time the ghosts are chosen again
+
+  private:
+    std::vector<unsigned int> ghost_parent;
+    std::vector<Vector3d<double>> ghost_shift, ghost_reference;
+    Vector3d<double> ghost_box{0, 0, 0};
+    bool ghosts_are_reusable();
+    bool reuse_ghosts();
+
+  public:
+
+    /**
      * is it useful?
      */
     double cutoff_extra;

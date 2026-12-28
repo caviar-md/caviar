@@ -41,6 +41,11 @@ namespace caviar
 
     bool update_verlet_list = false;
 
+    // wrapping an atom would invalidate the neighbor list, so it waits for the
+    // next rebuild
+    if (ghosts_are_reusable())
+      return false;
+
     auto &pos = atom_struct_owned.position;
 
     auto pos_size = pos.size();
