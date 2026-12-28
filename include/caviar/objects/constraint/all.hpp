@@ -21,6 +21,7 @@
 #include "caviar/objects/constraint/nose_hoover.hpp"
 #include "caviar/objects/constraint/berendsen.hpp"
 #include "caviar/objects/constraint/berendsen_barostat.hpp"
+#include "caviar/objects/constraint/parrinello_rahman.hpp"
 #include "caviar/objects/constraint/atom_molarity.hpp"
 #include "caviar/objects/constraint/atoms_molarity.hpp"
 #include "caviar/objects/constraint/cm_motion.hpp"

@@ -122,10 +122,10 @@ namespace caviar
       const auto &pos = atom_data->atom_struct_owned.position;
       const unsigned pos_size = pos.size();
       const auto alpha_sq = alpha * alpha;
-      double virialLocal = 0;
+      double virialLocal = 0, virial_x = 0, virial_y = 0, virial_z = 0;
       const auto &nlist = neighborlist->neighlist;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for reduction(+ : virialLocal)
+#pragma omp parallel for reduction(+ : virialLocal, virial_x, virial_y, virial_z)
 #endif
       for (unsigned i = 0; i < pos_size; ++i)
       {
@@ -199,6 +199,9 @@ namespace caviar
           if (id_i < id_j)
           {
             virialLocal += -forceCoef * rijml_sq;
+            virial_x += -forceCoef * rijml.x * rijml.x;
+            virial_y += -forceCoef * rijml.y * rijml.y;
+            virial_z += -forceCoef * rijml.z * rijml.z;
           }
           auto force = forceCoef * rijml;
 
@@ -320,6 +323,7 @@ namespace caviar
 
       */
       atom_data->virialForce += virialLocal;
+      atom_data->virialDiagForce += Vector3d<double>{virial_x, virial_y, virial_z};
     }
 
   } // force_field

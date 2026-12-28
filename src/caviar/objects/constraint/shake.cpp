@@ -127,6 +127,7 @@ namespace caviar
       // double test1 = 0;
       // double test2 = 0;
       double virialConstraintLocal = 0;
+      Vector3d<double> diag{0, 0, 0};
 
       for (unsigned int i = 0; i < atom_data->molecule_struct_owned.size(); i++)
       {
@@ -204,6 +205,10 @@ namespace caviar
             // With the velocities constrained (fix_velocity), the position
             // correction is F dt^2 / (2 m), so the force is twice 'force_val'.
             virialConstraintLocal += 2.0 * force_val * std::sqrt(dr_old * dr_old);
+            const double per_length = 2.0 * force_val / std::sqrt(dr_old * dr_old);
+            diag.x += per_length * dr_old.x * dr_old.x;
+            diag.y += per_length * dr_old.y * dr_old.y;
+            diag.z += per_length * dr_old.z * dr_old.z;
 
             pos[k1] -= fc * mass_inv_k1;
             pos[k2] += fc * mass_inv_k2;
@@ -253,6 +258,7 @@ namespace caviar
       }
 
       atom_data->virialConstraint += virialConstraintLocal;
+      atom_data->virialDiagConstraint += diag;
 
       // =====================
       //

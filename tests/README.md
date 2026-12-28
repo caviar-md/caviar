@@ -38,3 +38,9 @@ configuration of the water/methane system against LAMMPS.
 
 `python3 tests/t8-pppm/run.py /path/to/CAVIAR` (needs numpy).
 Forces and virial of electrostatic_pppm against a converged Ewald sum.
+
+## t9-parrinello-rahman
+
+`python3 tests/t9-parrinello-rahman/run.py /path/to/CAVIAR` (needs numpy).
+Per-axis virial against numerical derivatives, and the box trajectory against
+the equation of motion.

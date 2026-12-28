@@ -119,9 +119,9 @@ namespace caviar
       // auto &vel = atom_data -> atom_struct_owned.velocity;
       auto &type = atom_data->atom_struct_owned.type;
       auto &mass_inv = atom_data->atom_type_params.mass_inv;
-      double virialLocal = 0;
+      double virialLocal = 0, virial_x = 0, virial_y = 0, virial_z = 0;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for reduction(+ : virialLocal)
+#pragma omp parallel for reduction(+ : virialLocal, virial_x, virial_y, virial_z)
 #endif
       for (unsigned int i = 0; i < atom_data->molecule_struct_owned.size(); i++)
       {
@@ -209,6 +209,9 @@ namespace caviar
           // if (id_1 < id_2 && id_2< id_3) // it's ok as long as all of the molecule reside in one MPI domain
           virialLocal += force_12 * p21;
           virialLocal += force_32 * p23;
+          virial_x += force_12.x * p21.x + force_32.x * p23.x;
+          virial_y += force_12.y * p21.y + force_32.y * p23.y;
+          virial_z += force_12.z * p21.z + force_32.z * p23.z;
 
 #ifdef CAVIAR_WITH_OPENMP
 #pragma omp atomic
@@ -238,6 +241,7 @@ namespace caviar
       }
 
       atom_data->virialForce += virialLocal;
+      atom_data->virialDiagForce += Vector3d<double>{virial_x, virial_y, virial_z};
     }
 
   } // force_field

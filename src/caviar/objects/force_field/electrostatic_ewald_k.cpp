@@ -248,15 +248,28 @@ namespace caviar
       if (get_pressure_process)
       {
         double virial = 0;
+        Vector3d<double> diag{0, 0, 0};
         for (int n = 0; n < half; ++n)
         {
           const int k = half + n;
           const double e_k = FC_4PI * k_electrostatic * l_xyz_inv * field_k_coef[k] * std::norm(potential_k_coef_cmplx[k]);
           virial += e_k * (1.0 - k_vector_sq[k] / (2.0 * alpha * alpha));
+          const double c = 2.0 * (1.0 / k_vector_sq[k] + 1.0 / (4.0 * alpha * alpha));
+          diag.x += e_k * (1.0 - c * k_vector[k].x * k_vector[k].x);
+          diag.y += e_k * (1.0 - c * k_vector[k].y * k_vector[k].y);
+          diag.z += e_k * (1.0 - c * k_vector[k].z * k_vector[k].z);
         }
         if (dipole) // equal to the dipole energy
           virial += 0.5 * dipole_coef * (dipole_sum * dipole_sum);
         atom_data->virialForce += virial;
+        if (dipole)
+        {
+          const double half_m2 = 0.5 * dipole_coef * (dipole_sum * dipole_sum);
+          diag.x += half_m2 - dipole_coef * dipole_sum.x * dipole_sum.x;
+          diag.y += half_m2 - dipole_coef * dipole_sum.y * dipole_sum.y;
+          diag.z += half_m2 - dipole_coef * dipole_sum.z * dipole_sum.z;
+        }
+        atom_data->virialDiagForce += diag;
       }
       //*/
 

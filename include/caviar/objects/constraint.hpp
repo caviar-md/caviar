@@ -32,6 +32,7 @@ namespace caviar
     Cm_motion,
     M_shake,
     Nose_hoover,
+    Parrinello_rahman,
     Nve,
     Rattle,
     Shake,

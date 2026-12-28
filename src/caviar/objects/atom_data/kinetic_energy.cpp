@@ -14,6 +14,7 @@
 //
 //========================================================================
 
+#include <iomanip>
 #include "caviar/objects/atom_data.hpp"
 #include "caviar/interpreter/communicator.hpp"
 #include "caviar/interpreter/error.hpp"
@@ -298,6 +299,7 @@ namespace caviar
     {
       std::cout << "p1: " << p1 << " p2:" << p2 << " pressure_mpi_domain_: " << pressure_mpi_domain_ << std::endl;
       std::cout << "Constraint: " << virialConstraint / (3.0 * volume) << " ExternalForce:" << virialExternalForce / (3.0 * volume) << " Force: " << virialForce / (3.0 * volume) << std::endl;
+      std::cout << "ForceDiag: " << std::setprecision(10) << virialDiagForce.x << " " << virialDiagForce.y << " " << virialDiagForce.z << std::setprecision(6) << std::endl;
       // std::cout << "x p2_old: " << p2_old << std::endl;
       // std::cout << "p1: " << p1 << " p2:" << p2 << " p2_old: " << p2_old << std::endl;
       // std::cout << "pressure: " << pressure_mpi_domain_ << std::endl;

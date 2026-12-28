@@ -231,6 +231,8 @@ namespace caviar
       virialExternalForce = 0;
       virialForce = 0;
       virialConstraint = 0;
+      virialDiagForce = {0, 0, 0};
+      virialDiagConstraint = {0, 0, 0};
     }
 
     /**
@@ -252,6 +254,14 @@ namespace caviar
      * virial due to all of the constraints force like Shake, MShake,...
      */
     double virialConstraint = 0.0;
+
+    /**
+     * xx, yy, zz components of virialForce and virialConstraint. Only filled by
+     * the force fields used with the Parrinello-Rahman barostat, which checks
+     * that they add up to the total.
+     */
+    caviar::Vector3d<double> virialDiagForce{0, 0, 0};
+    caviar::Vector3d<double> virialDiagConstraint{0, 0, 0};
 
     /**
      * gets the data and add it to the owned if it should be owned.

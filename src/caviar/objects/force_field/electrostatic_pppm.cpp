@@ -231,13 +231,22 @@ namespace caviar
       for (auto &f : field)
         f.resize(total);
       double virial = 0;
+      Vector3d<double> diag{0, 0, 0};
       std::size_t n = 0;
       for (int i = 0; i < grid[0]; ++i)
         for (int j = 0; j < grid[1]; ++j)
           for (int l = 0; l < grid[2]; ++l, ++n)
           {
             const double k2 = ksq[0][i] + ksq[1][j] + ksq[2][l];
-            virial += influence[n] * std::norm(rho[n]) * (1.0 - k2 / (2 * alpha * alpha));
+            const double e_k = influence[n] * std::norm(rho[n]);
+            virial += e_k * (1.0 - k2 / (2 * alpha * alpha));
+            if (k2 > 0)
+            {
+              const double c = 2.0 * (1.0 / k2 + 1.0 / (4 * alpha * alpha));
+              diag.x += e_k * (1.0 - c * ksq[0][i]);
+              diag.y += e_k * (1.0 - c * ksq[1][j]);
+              diag.z += e_k * (1.0 - c * ksq[2][l]);
+            }
             const auto phi = prefactor * influence[n] * rho[n];
             const std::complex<double> minus_i_phi(phi.imag(), -phi.real());
             field[0][n] = kvec[0][i] * minus_i_phi;
@@ -251,9 +260,18 @@ namespace caviar
       if (atom_data->get_pressure_process())
       {
         virial *= 0.5 * prefactor;
+        diag = (0.5 * prefactor) * diag;
         if (dipole)
           virial += 0.5 * dipole_coef * (dipole_sum * dipole_sum);
         atom_data->virialForce += virial;
+        if (dipole)
+        {
+          const double half_m2 = 0.5 * dipole_coef * (dipole_sum * dipole_sum);
+          diag.x += half_m2 - dipole_coef * dipole_sum.x * dipole_sum.x;
+          diag.y += half_m2 - dipole_coef * dipole_sum.y * dipole_sum.y;
+          diag.z += half_m2 - dipole_coef * dipole_sum.z * dipole_sum.z;
+        }
+        atom_data->virialDiagForce += diag;
       }
 
       const auto &pos = atom_data->atom_struct_owned.position;

@@ -44,7 +44,8 @@ def caviar(binary, script):
             i += 1
     v = re.findall(r"Constraint: \S+ ExternalForce:\s*\S+ Force: (\S+)", out)
     f = frames[-1]
-    return f[:, 0].astype(int), f[:, 1:4], f[:, -3:], 3 * L**3 * float(v[1500])
+    diag = np.array(re.findall(r"ForceDiag: (\S+) (\S+) (\S+)", out)[1500], float)
+    return f[:, 0].astype(int), f[:, 1:4], f[:, -3:], 3 * L**3 * float(v[1500]), diag
 
 
 def topology(types):
@@ -101,8 +102,8 @@ def reference(types, x):
     ids = lmp.numpy.extract_atom("id")[:len(x)]
     F = np.empty((len(x), 3))
     F[ids - 1] = lmp.numpy.extract_atom("f")[:len(x)] * KCAL
-    p_atm = lmp.numpy.extract_compute("v", 0, 0)
-    W = 3 * L**3 * float(p_atm) * 101325 * 1e-30 * 6.02214076e23 / 1000
+    tensor = lmp.numpy.extract_compute("v", 0, 1)[:3]  # xx, yy, zz in atm
+    W = L**3 * np.array(tensor, float) * 101325 * 1e-30 * 6.02214076e23 / 1000
 
     # CAVIAR's LJ force: F(r) - F(rc) r / rc
     mol = np.array(mol)
@@ -118,12 +119,12 @@ def reference(types, x):
         f = -coef[:, None] * d[m]
         F[i] += f.sum(0)
         F[j[m]] -= f
-        W += -(coef * r[m]**2).sum()
+        W += -(coef[:, None] * d[m]**2).sum(0)
     return F, W
 
 
 def main(binary, script):
-    types, x, acc, w_caviar = caviar(binary, script)
+    types, x, acc, w_caviar, diag = caviar(binary, script)
     F, w_ref = reference(types, x)
     mass = np.array(MASS)[types]
     diff = np.linalg.norm(acc * mass[:, None] - F, axis=1)
@@ -131,8 +132,9 @@ def main(binary, script):
     rel = np.sqrt((diff**2).mean()) / rms
     print(f"atoms {len(types)}   rms force {rms:.4g}   rms difference {np.sqrt((diff**2).mean()):.3g}"
           f"   relative {rel:.2e}   max difference {diff.max():.3g}  (kJ/mol/A)")
-    print(f"force virial: CAVIAR {w_caviar:.6g}   LAMMPS {w_ref:.6g} kJ/mol")
-    ok = rel < 2e-4 and diff.max() < 0.2
+    print(f"force virial: CAVIAR {w_caviar:.6g}   LAMMPS {w_ref.sum():.6g} kJ/mol")
+    print("per axis    : CAVIAR", np.round(diag, 1), "  LAMMPS", np.round(w_ref, 1))
+    ok = rel < 2e-4 and diff.max() < 0.2 and np.abs(diag - w_ref).max() < 3
     print("PASS" if ok else "FAIL")
     sys.exit(0 if ok else 1)
 
