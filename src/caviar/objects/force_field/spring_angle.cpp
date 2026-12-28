@@ -121,7 +121,7 @@ namespace caviar
       auto &mass_inv = atom_data->atom_type_params.mass_inv;
       double virialLocal = 0;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned int i = 0; i < atom_data->molecule_struct_owned.size(); i++)
       {
@@ -194,6 +194,13 @@ namespace caviar
           auto n = cross_product(p21_norm, p23_norm);
           auto f12 = cross_product(n, p21_norm);
           auto f32 = cross_product(p23_norm, n);
+
+          // |n| = sin(angle): f12 and f32 have to be unit vectors
+          const double sin_angle = norm(n);
+          if (sin_angle < 1e-8)
+            continue; // straight angle: the direction is not defined
+          f12 = f12 * (1.0 / sin_angle);
+          f32 = f32 * (1.0 / sin_angle);
 
           // r * F = Tau -> F = Tau / r
           auto force_12 = torque * f12 * p21_length_inv;
