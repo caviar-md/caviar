@@ -27,3 +27,9 @@ independent sum.
 `python3 tests/t6-pressure/run.py /path/to/CAVIAR` (needs numpy).
 Ewald virial with rigid water against a numerical volume derivative, the kinetic
 pressure term, and forces after the barostat has changed the box.
+
+## t7-lammps
+
+`python3 tests/t7-lammps/compare.py /path/to/CAVIAR water-methane.casl`
+(needs numpy and the lammps Python package). Forces and force virial of one
+configuration of the water/methane system against LAMMPS.
