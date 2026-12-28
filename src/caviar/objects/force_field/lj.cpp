@@ -50,7 +50,13 @@ namespace caviar
         GET_A_TOKEN_FOR_CREATION
         auto t = token.string_value;
         FC_OBJECT_READ_INFO_STR
-        if (string_cmp(t, "cutoff"))
+        if (string_cmp(t, "force_switch")) // GROMACS 'vdw-modifier = force-switch'
+        {
+          GET_OR_CHOOSE_A_REAL(force_switch, "", "")
+          if (force_switch < 0.0)
+            error->all(FC_FILE_LINE_FUNC_PARSE, "force_switch radius has to be non-negative.");
+        }
+        else if (string_cmp(t, "cutoff"))
         {
           GET_OR_CHOOSE_A_REAL(cutoff, "", "")
           if (cutoff < 0.0)
@@ -363,6 +369,19 @@ namespace caviar
 
       auto cutoff_sq = cutoff * cutoff;
       auto c = cutoff_sq;
+      double switch_a12 = 0, switch_b12 = 0, switch_a6 = 0, switch_b6 = 0;
+      if (force_switch > 0)
+      {
+        const double rc = cutoff, r1 = force_switch, d = rc - r1;
+        const auto coefficients = [&](int n, double &a, double &b)
+        {
+          a = -n * ((n + 4) * rc - (n + 1) * r1) / (std::pow(rc, n + 2) * d * d);
+          b = n * ((n + 3) * rc - (n + 1) * r1) / (std::pow(rc, n + 2) * d * d * d);
+        };
+        coefficients(12, switch_a12, switch_b12);
+        coefficients(6, switch_a6, switch_b6);
+      }
+
       const auto &nlist = neighborlist->neighlist;
 
       double virialLocal = 0, virial_x = 0, virial_y = 0, virial_z = 0;
@@ -448,7 +467,23 @@ namespace caviar
           auto rho_6_inv = rho_sq_inv * rho_sq_inv * rho_sq_inv;
           auto rho_12_inv = rho_6_inv * rho_6_inv;
 
-          auto forceCoef = 4 * eps_ij * (-12 * rho_12_inv * dr_sq_inv + 6 * rho_6_inv * dr_sq_inv + 12 * rho_c_12_inv * r_c_sq_inv - 6 * rho_c_6_inv * r_c_sq_inv);
+          double forceCoef = 4 * eps_ij * (-12 * rho_12_inv * dr_sq_inv + 6 * rho_6_inv * dr_sq_inv + 12 * rho_c_12_inv * r_c_sq_inv - 6 * rho_c_6_inv * r_c_sq_inv);
+          if (force_switch > 0)
+          {
+            // force = plain LJ force, plus A (r-r1)^2 + B (r-r1)^3 beyond r1,
+            // which makes it vanish smoothly at the cutoff
+            const double r = std::sqrt(dr_sq), r_inv = 1.0 / r;
+            const double r2_inv = r_inv * r_inv, r6_inv = r2_inv * r2_inv * r2_inv;
+            double f12 = 12 * r6_inv * r6_inv * r_inv, f6 = 6 * r6_inv * r_inv;
+            const double x = r - force_switch;
+            if (x > 0)
+            {
+              f12 += x * x * (switch_a12 + switch_b12 * x);
+              f6 += x * x * (switch_a6 + switch_b6 * x);
+            }
+            const double s2 = sigma_ij * sigma_ij, s6 = s2 * s2 * s2;
+            forceCoef = -4 * eps_ij * s6 * (s6 * f12 - f6) * r_inv;
+          }
           // if (i < j)
           // if ((mol_index_i == -1) || (mol_index_i != mol_index_j))
           if (id_i < id_j)

@@ -31,6 +31,7 @@ namespace caviar
     class Lj : public Force_field
     {
     public:
+      double force_switch = 0.0; // inner radius of the force switch, 0: off
       Lj(class CAVIAR *);
       ~Lj() {};
 
