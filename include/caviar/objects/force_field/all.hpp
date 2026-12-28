@@ -37,6 +37,7 @@
 #include "caviar/objects/force_field/electrostatic_external.hpp"
 #include "caviar/objects/force_field/electrostatic_spherical_boundary.hpp"
 #include "caviar/objects/force_field/electrostatic_ewald_k.hpp"
+#include "caviar/objects/force_field/electrostatic_pppm.hpp"
 #include "caviar/objects/force_field/electrostatic_ewald_r.hpp"
 #include "caviar/objects/force_field/electrostatic_ewald_slab_correction.hpp"
 #include "caviar/objects/force_field/plt_be.hpp"

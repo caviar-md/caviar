@@ -33,3 +33,8 @@ pressure term, and forces after the barostat has changed the box.
 `python3 tests/t7-lammps/compare.py /path/to/CAVIAR water-methane.casl`
 (needs numpy and the lammps Python package). Forces and force virial of one
 configuration of the water/methane system against LAMMPS.
+
+## t8-pppm
+
+`python3 tests/t8-pppm/run.py /path/to/CAVIAR` (needs numpy).
+Forces and virial of electrostatic_pppm against a converged Ewald sum.

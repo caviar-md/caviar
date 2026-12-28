@@ -170,6 +170,15 @@ if (CAVIAR_WITH_OPENMP)
   target_link_libraries(CAVIAR OpenMP::OpenMP_CXX)
 endif()
 
+# FFTW for the pppm force field (otherwise a built-in radix-2 FFT is used).
+# FFTW is GPL licensed: check this before distributing such a binary.
+set(CAVIAR_WITH_FFTW OFF CACHE BOOL "Use FFTW in the pppm force field")
+if (CAVIAR_WITH_FFTW)
+  find_library(FFTW3_LIBRARY fftw3 REQUIRED)
+  target_compile_definitions(CAVIAR_lib PUBLIC CAVIAR_WITH_FFTW)
+  target_link_libraries(CAVIAR ${FFTW3_LIBRARY})
+endif()
+
 #if (CAVIAR_WITH_MUPARSER)
 #  target_link_libraries(CAVIAR muparser)
 #endif()
