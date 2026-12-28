@@ -16,4 +16,5 @@
 
 #ifdef FC_CHECK_AND_CREATE_ACTIVATED
 FC_CHECK_AND_CREATE(Electrostatic_pppm, electrostatic_pppm, force_field::Electrostatic_pppm)
+FC_CHECK_AND_CREATE(Electrostatic_pme, electrostatic_pme, force_field::Electrostatic_pme)
 #endif

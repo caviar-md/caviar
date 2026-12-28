@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check the pppm force field against a converged independent Ewald sum.
 
-Usage: python3 run.py /path/to/CAVIAR
+Usage: python3 run.py /path/to/CAVIAR [pppm|pme]
 """
 import importlib.util, os, re, sys
 import numpy as np
@@ -20,8 +20,12 @@ t5 = t6.t5
 t5.KMAX = 12  # converged reference (the mesh sum has no k_max)
 
 
-def use_pppm(text, grid, order=5):
-    text = text.replace("electrostatic_ewald_k k", "electrostatic_pppm k")
+METHOD = "electrostatic_pppm"
+
+
+def use_pppm(text, grid, order=None):
+    order = order or (4 if METHOD.endswith("pme") else 5)
+    text = text.replace("electrostatic_ewald_k k", f"{METHOD} k")
     return text.replace(f"k k_max {t5.KMAX}", f"k grid {grid}\nk order {order}")
 
 
@@ -31,7 +35,9 @@ def frame(files, ncol_from):
     return ids, np.array([r[2:5] for r in rows], float), np.array([r[ncol_from:ncol_from + 3] for r in rows], float)
 
 
-def main(binary):
+def main(binary, method="pppm"):
+    global METHOD
+    METHOD = "electrostatic_" + method
     ok = True
 
     def report(name, value, limit):
@@ -73,4 +79,4 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

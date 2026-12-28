@@ -19,9 +19,16 @@ namespace caviar
 
     Electrostatic_pppm::Electrostatic_pppm(CAVIAR *fptr) : Force_field{fptr},
                                                            k_electrostatic{1.0}, alpha{0.0}, epsilon_dipole{1.0},
-                                                           dipole{false}, grid{32, 32, 32}, order{5}, mesh_ready{false}
+                                                           dipole{false}, grid{32, 32, 32}, mesh_ready{false}
     {
       FC_OBJECT_INITIALIZE_INFO
+      order = 5;
+    }
+
+    Electrostatic_pme::Electrostatic_pme(CAVIAR *fptr) : Electrostatic_pppm{fptr}
+    {
+      spme = true;
+      order = 4;
     }
 
     bool Electrostatic_pppm::read(caviar::interpreter::Parser *parser)
@@ -147,6 +154,26 @@ namespace caviar
         }
       }
 
+      if (spme)
+      {
+        // |b(m)|^-2 : transform of the B-spline sampled at the integers
+        double value[max_order] = {0};
+        value[0] = 1;
+        value[1] = 0;
+        for (int p = 3; p <= order; ++p) // M_p at the points 1 .. p-1
+          for (int j = p - 2; j >= 0; --j)
+            value[j] = ((j + 1) * value[j] + (p - j - 1) * (j > 0 ? value[j - 1] : 0.0)) / (p - 1);
+        for (int d = 0; d < 3; ++d)
+          for (int i = 0; i < grid[d]; ++i)
+          {
+            std::complex<double> sum = 0;
+            for (int j = 0; j < order - 1; ++j)
+              sum += value[j] * std::polar(1.0, FC_2PI * i * j / grid[d]);
+            const double norm = std::norm(sum);
+            alias[d][i] = norm > 1e-10 ? 1.0 / norm : 0.0; // zero at Nyquist for odd orders
+          }
+      }
+
       influence.assign(static_cast<std::size_t>(grid[0]) * grid[1] * grid[2], 0.0);
       std::size_t n = 0;
       for (int i = 0; i < grid[0]; ++i)
@@ -158,12 +185,14 @@ namespace caviar
               continue;
             const double w = w2[0][i] * w2[1][j] * w2[2][l];
             const double sum = alias[0][i] * alias[1][j] * alias[2][l];
-            influence[n] = FC_4PI * std::exp(-k2 / (4 * alpha * alpha)) / k2 * w / (sum * sum);
+            const double green = FC_4PI * std::exp(-k2 / (4 * alpha * alpha)) / k2;
+            influence[n] = spme ? green * sum : green * w / (sum * sum);
           }
     }
 
     // mesh points and B-spline weights of one atom
-    void Electrostatic_pppm::stencil(const Vector3d<double> &r, int index[3][max_order], double weight[3][max_order]) const
+    void Electrostatic_pppm::stencil(const Vector3d<double> &r, int index[3][max_order], double weight[3][max_order],
+                                     double derivative[3][max_order]) const
     {
       const double pos[3] = {r.x, r.y, r.z};
       const double length[3] = {box_size.x, box_size.y, box_size.z};
@@ -178,11 +207,19 @@ namespace caviar
         w[1] = f;
         for (int p = 3; p <= order; ++p)
         {
+          if (p == order && derivative) // M_n'(u) = M_{n-1}(u) - M_{n-1}(u - 1)
+            for (int j = 0; j < order; ++j)
+              derivative[d][j] = (j > 0 ? w[j - 1] : 0.0) - (j < order - 1 ? w[j] : 0.0);
           const double div = 1.0 / (p - 1);
           w[p - 1] = div * f * w[p - 2];
           for (int j = p - 2; j > 0; --j)
             w[j] = div * ((f + p - 1 - j) * w[j - 1] + (j + 1 - f) * w[j]);
           w[0] = div * (1 - f) * w[0];
+        }
+        if (derivative && order == 2)
+        {
+          derivative[d][0] = -1;
+          derivative[d][1] = 1;
         }
         for (int j = 0; j < order; ++j)
           index[d][j] = ((base + j) % grid[d] + grid[d]) % grid[d];
@@ -228,8 +265,11 @@ namespace caviar
 
       // field E(k) = -i k phi(k). The virial is summed on the way.
       std::vector<std::complex<double>> field[3];
-      for (auto &f : field)
-        f.resize(total);
+      if (spme) // analytic differentiation: only the potential is needed
+        field[0].resize(total);
+      else
+        for (auto &f : field)
+          f.resize(total);
       double virial = 0;
       Vector3d<double> diag{0, 0, 0};
       std::size_t n = 0;
@@ -248,13 +288,19 @@ namespace caviar
               diag.z += e_k * (1.0 - c * ksq[2][l]);
             }
             const auto phi = prefactor * influence[n] * rho[n];
+            if (spme)
+            {
+              field[0][n] = phi;
+              continue;
+            }
             const std::complex<double> minus_i_phi(phi.imag(), -phi.real());
             field[0][n] = kvec[0][i] * minus_i_phi;
             field[1][n] = kvec[1][j] * minus_i_phi;
             field[2][n] = kvec[2][l] * minus_i_phi;
           }
       for (auto &f : field)
-        fft3d(f, grid[0], grid[1], grid[2], +1);
+        if (!f.empty())
+          fft3d(f, grid[0], grid[1], grid[2], +1);
 
       const double dipole_coef = k_electrostatic * FC_4PI / ((1.0 + 2.0 * epsilon_dipole) * volume);
       if (atom_data->get_pressure_process())
@@ -285,13 +331,25 @@ namespace caviar
         const double q = atom_data->atom_type_params.charge[type];
         int index[3][max_order];
         double w[3][max_order];
-        stencil(pos[a], index, w);
+        double dw[3][max_order];
+        stencil(pos[a], index, w, spme ? dw : nullptr);
         double ex = 0, ey = 0, ez = 0;
         for (int i = 0; i < order; ++i)
           for (int j = 0; j < order; ++j)
           {
             const std::size_t row = (static_cast<std::size_t>(index[0][i]) * grid[1] + index[1][j]) * grid[2];
             const double wxy = w[0][i] * w[1][j];
+            if (spme)
+            {
+              for (int l = 0; l < order; ++l)
+              {
+                const double phi = field[0][row + index[2][l]].real();
+                ex -= phi * dw[0][i] * w[1][j] * w[2][l] * grid[0] / box_size.x;
+                ey -= phi * w[0][i] * dw[1][j] * w[2][l] * grid[1] / box_size.y;
+                ez -= phi * wxy * dw[2][l] * grid[2] / box_size.z;
+              }
+              continue;
+            }
             for (int l = 0; l < order; ++l)
             {
               const double weight = wxy * w[2][l];

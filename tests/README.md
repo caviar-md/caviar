@@ -44,3 +44,9 @@ Forces and virial of electrostatic_pppm against a converged Ewald sum.
 `python3 tests/t9-parrinello-rahman/run.py /path/to/CAVIAR` (needs numpy).
 Per-axis virial against numerical derivatives, and the box trajectory against
 the equation of motion.
+
+## t10-gromacs, t11-pull
+
+`python3 tests/t10-gromacs/compare.py /path/to/CAVIAR conf.gro` compares forces
+with GROMACS (needs `gmx`). `python3 tests/t11-pull/run.py /path/to/CAVIAR`
+checks the position restraints and the pull.
