@@ -768,7 +768,9 @@ std::array<std::array<double, 3>, 3> Atom_data::owned_inertia_tensor_cm_mpi_doma
       sum_of_dihedrals += m.atomic_properdihedral_vector.size();
     }
 
-    return df - sum_of_bonds - sum_of_angles - sum_of_dihedrals - get_n_r_df();
+    // Only bonds are subtracted: angles and dihedrals act through forces and
+    // do not remove degrees of freedom. (Bonds are assumed to be constrained.)
+    return df - sum_of_bonds - get_n_r_df();
   }
 
   int Atom_data::degree_of_freedoms_mpi_domain()
@@ -809,7 +811,9 @@ std::array<std::array<double, 3>, 3> Atom_data::owned_inertia_tensor_cm_mpi_doma
       sum_of_dihedrals += molecule_struct_owned[mi].atomic_properdihedral_vector.size();
     }
 
-    return df - sum_of_bonds - sum_of_angles - sum_of_dihedrals - get_n_r_df();
+    // Only bonds are subtracted: angles and dihedrals act through forces and
+    // do not remove degrees of freedom. (Bonds are assumed to be constrained.)
+    return df - sum_of_bonds - get_n_r_df();
   }
 
 }
