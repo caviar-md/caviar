@@ -50,3 +50,4 @@
 #include "caviar/objects/force_field/fix_bond.hpp"
 #include "caviar/objects/force_field/umbrella_sampling.hpp"
 #include "caviar/objects/force_field/umbrella_sampling_g.hpp"
+#include "caviar/objects/force_field/pull_restraint.hpp"
