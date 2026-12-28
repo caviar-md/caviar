@@ -74,13 +74,13 @@ namespace caviar
 
       FC_NULLPTR_CHECK(atom_data)
 
-      if (steps % velocity_steps == 0)
+      if (velocity_steps > 0 && steps % velocity_steps == 0)
       {
         recalculate_temperature = true;
         fix_linear_momentum();
       }
 
-      if (steps % angular_momentum_steps == 0)
+      if (angular_momentum_steps > 0 && steps % angular_momentum_steps == 0)
       {
         recalculate_temperature = true;
         fix_angular_momentum();
