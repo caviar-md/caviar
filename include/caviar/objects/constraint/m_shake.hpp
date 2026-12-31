@@ -1,77 +1,26 @@
-
 //========================================================================
-//
-// Copyright (C) 2019 by Morad Biagooi and Ehsan Nedaaee Oskoee.
-//
-// Implementation of M-Shake algorithm is done by Ashkan Shahmoradi
-//
-// This file is part of the CAVIAR package.
-//
-// The CAVIAR package is free software; you can use it, redistribute
-// it, and/or modify it under the terms of the GNU Lesser General
-// Public License as published by the Free Software Foundation; either
-// version 3.0 of the License, or (at your option) any later version.
-// The full text of the license can be found in the file LICENSE at
-// the top level of the CAVIAR distribution.
-//
+// This file is part of the CAVIAR package, distributed under the GNU Lesser
+// General Public License version 3.0 or later (see LICENSE).
 //========================================================================
 
 #pragma once
 
-#include "caviar/objects/constraint.hpp"
-
-#include <vector>
+#include "caviar/objects/constraint/shake.hpp"
 
 namespace caviar
 {
-
-  class Domain;
   namespace constraint
   {
-
     /**
-     * This class fixes atomic bonds using M-Shake method
-     *
-     *
+     * M-SHAKE: the constraints of one molecule are solved together by Newton
+     * iteration. The velocity stage and input commands are those of Shake.
      */
-    class M_shake : public Constraint
+    class M_shake : public Shake
     {
     public:
       M_shake(class CAVIAR *);
-      ~M_shake();
-      bool read(class caviar::interpreter::Parser *);
-
+      ~M_shake() {}
       void apply_shake(int64_t);
-
-      void update_velocity_after_shake(int64_t);
-
-      void bond_fix();
-
-      void verify_settings();
-
-      inline double reset_distance(double);
-
-      static inline int delta(int a, int b)
-      {
-        if (a == b)
-          return 1;
-        else
-          return 0;
-      }
-
-      class Domain *domain = nullptr;
-
-      /**
-       * The molecule bond types which will be included in the algorithm
-       */
-      std::vector<int> bond_type;
-
-      double dt;
-      double error_tolerance;
-      bool initialized;
-      int iteration_max = 100;
     };
-
-  } // constraint
-
+  }
 }

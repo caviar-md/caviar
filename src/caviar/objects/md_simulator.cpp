@@ -573,6 +573,7 @@ namespace caviar
 
   void Md_simulator::integrate_velocity_verlet()
   {
+    atom_data->constraint_velocity_step = 0; // the time step
 
     auto &pos = atom_data->atom_struct_owned.position;
     auto &vel = atom_data->atom_struct_owned.velocity;
@@ -732,8 +733,51 @@ namespace caviar
 
       const auto eta = Vector3d<double>{L.eta_x[i], L.eta_y[i], L.eta_z[i]};
 
-      vel[i] += 0.5 * acc[i] * dt + L.b * eta;
+      const auto noise = L.b * std::sqrt(atom_data->atom_type_params.mass_inv[atom_data->atom_struct_owned.type[i]]);
+      vel[i] += 0.5 * acc[i] * dt + noise * eta;
       // std::cout << "acc " << acc[i] << ",vel " << vel[i] << "\n";
+    }
+
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp parallel for
+#endif
+    for (unsigned int i = 0; i < psize; i++)
+    {
+#ifdef CAVIAR_WITH_MPI
+      if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
+        continue;
+#endif
+      // std::cout << "b " << pos[i] ;
+      pos_old[i] = pos[i];
+      pos[i] += vel[i] * L.c;
+      // std::cout << "a " << pos[i] << "\n";
+    }
+
+    atom_data->constraint_velocity_step = L.c;
+    for (auto &&c : constraint)
+    {
+      c->fix_position(current_step);
+      c->apply_shake(current_step);
+    }
+
+    re_calculate_acc(); // use r(t+dt) to calculate a(t+dt)
+
+    for (auto &&c : constraint)
+      c->fix_acceleration(current_step);
+
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp parallel for
+#endif
+    for (unsigned int i = 0; i < vel.size(); i++)
+    {
+#ifdef CAVIAR_WITH_MPI
+      if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
+        continue;
+#endif
+      const auto eta = Vector3d<double>{L.eta_x[i], L.eta_y[i], L.eta_z[i]};
+      const auto noise = L.b * std::sqrt(atom_data->atom_type_params.mass_inv[atom_data->atom_struct_owned.type[i]]);
+      vel[i] = L.a * vel[i] + noise * eta + 0.5 * acc[i] * dt;
+      // std::cout << "2 acc " << acc[i] << ",vel " << vel[i] << "\n";
     }
 
     atom_data->finalize_temperature();
@@ -779,45 +823,6 @@ namespace caviar
       // atom_data->virialConstraint = old_virial; // It is useful if one wants to output it in a file
     }
 
-#ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
-#endif
-    for (unsigned int i = 0; i < psize; i++)
-    {
-#ifdef CAVIAR_WITH_MPI
-      if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
-        continue;
-#endif
-      // std::cout << "b " << pos[i] ;
-      pos[i] += vel[i] * L.c;
-      // std::cout << "a " << pos[i] << "\n";
-    }
-
-    for (auto &&c : constraint)
-    {
-      c->fix_position(current_step);
-      c->apply_shake(current_step);
-    }
-
-    re_calculate_acc(); // use r(t+dt) to calculate a(t+dt)
-
-    for (auto &&c : constraint)
-      c->fix_acceleration(current_step);
-
-#ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
-#endif
-    for (unsigned int i = 0; i < vel.size(); i++)
-    {
-#ifdef CAVIAR_WITH_MPI
-      if (atom_data->atom_struct_owned.mpi_rank[i] != my_mpi_rank)
-        continue;
-#endif
-      const auto eta = Vector3d<double>{L.eta_x[i], L.eta_y[i], L.eta_z[i]};
-      vel[i] = L.a * vel[i] + L.b * eta + 0.5 * acc[i] * dt;
-      // std::cout << "2 acc " << acc[i] << ",vel " << vel[i] << "\n";
-    }
-
     for (auto &&c : constraint)
       c->apply(current_step);
 
@@ -827,6 +832,7 @@ namespace caviar
 
   void Md_simulator::integrate_leap_frog()
   {
+    atom_data->constraint_velocity_step = 0; // the time step
     auto &pos = atom_data->atom_struct_owned.position;
     auto &pos_old = atom_data->atom_struct_owned.position_old;
     auto &vel = atom_data->atom_struct_owned.velocity;

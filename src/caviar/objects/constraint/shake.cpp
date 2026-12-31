@@ -118,6 +118,7 @@ namespace caviar
     {
 
       FC_OBJECT_VERIFY_SETTINGS
+      const auto unconstrained = atom_data->atom_struct_owned.position;
 
       auto &pos = atom_data->atom_struct_owned.position;
       auto &atom_data_pos_old = atom_data->atom_struct_owned.position_old;
@@ -263,7 +264,7 @@ namespace caviar
       // =====================
       //
       // =====================
-      update_velocity_after_shake(-1);
+      add_constraint_velocity(unconstrained);
     }
 
     void Shake::fix_velocity(int64_t, bool &recalculate_temperature)
@@ -308,37 +309,13 @@ namespace caviar
       recalculate_temperature = true;
     }
 
-    void Shake::update_velocity_after_shake(int64_t)
+    void Shake::add_constraint_velocity(const std::vector<Vector3d<double>> &before)
     {
-      // velocity_fix part
-      // this fix has to be done only on the M-Shake molecules. If not, the normal
-      // leap-frog step has to be enough.
       auto &vel = atom_data->atom_struct_owned.velocity;
-      auto &pos = atom_data->atom_struct_owned.position;
-      auto &atom_data_pos_old = atom_data->atom_struct_owned.position_old;
-      double dtinv = 1.0 / dt;
-
-      for (unsigned int i = 0; i < atom_data->molecule_struct_owned.size(); i++)
-      {
-
-        if (atom_data->molecule_struct_owned[i].ghost)
-          continue;
-
-        auto &atomic_bond_vector = atom_data->molecule_struct_owned[i].atomic_bond_vector;
-
-        for (unsigned int j = 0; j < atomic_bond_vector.size(); j++)
-        { // XXX P.II
-          if (bond_type[atomic_bond_vector[j].type] == 0)
-            continue;
-
-          auto id_1 = atomic_bond_vector[j].id_1;
-          auto id_2 = atomic_bond_vector[j].id_2;
-          int k1 = atom_data->atom_id_to_index[id_1], k2 = atom_data->atom_id_to_index[id_2];
-
-          vel[k1] = domain->fix_distance(pos[k1] - atom_data_pos_old[k1]) * dtinv;
-          vel[k2] = domain->fix_distance(pos[k2] - atom_data_pos_old[k2]) * dtinv;
-        }
-      }
+      const auto &pos = atom_data->atom_struct_owned.position;
+      const double step = atom_data->constraint_velocity_step > 0 ? atom_data->constraint_velocity_step : dt;
+      for (std::size_t i = 0; i < pos.size(); ++i)
+        vel[i] += (1.0 / step) * domain->fix_distance(pos[i] - before[i]);
     }
 
   } // constraint

@@ -56,3 +56,9 @@ checks the position restraints and the pull.
 `python3 tests/t12-neighborlist/run.py /path/to/CAVIAR conf.gro` (needs numpy).
 A normal run must give the same trajectory as one that chooses the ghost atoms
 and rebuilds the neighbor list in every step (`neigh rebuild_test`).
+
+## t13-integrators
+
+`python3 tests/t13-integrators/run.py /path/to/CAVIAR` (needs numpy).
+Energy conservation of leap frog and velocity Verlet, and the Langevin
+temperature, each with shake, rattle and m_shake.

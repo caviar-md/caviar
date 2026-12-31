@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include "caviar/utility/vector3d.hpp"
+#include <vector>
 #include "caviar/objects/constraint.hpp"
 
 namespace caviar
@@ -44,7 +46,9 @@ namespace caviar
 
       void apply_shake(int64_t);
 
-      void update_velocity_after_shake(int64_t);
+      // adds (pos - before) / step to the velocities, i.e. the effect of the
+      // constraint forces
+      void add_constraint_velocity(const std::vector<Vector3d<double>> &before);
 
       void bond_fix();
 

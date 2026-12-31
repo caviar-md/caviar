@@ -613,6 +613,13 @@ namespace caviar
     double ghost_cutoff;
 
     /**
+     * Factor between a velocity and the position change it makes in one step,
+     * used by the constraints to correct velocities. 0: the time step (leap
+     * frog, velocity Verlet). The Langevin integrator sets its own value.
+     */
+    double constraint_velocity_step = 0;
+
+    /**
      * If positive, the ghost atoms are only chosen again when some atom has
      * moved farther than this (set by the neighbor list to half its skin); in
      * between, their positions are updated. 0: choose them in every step.
