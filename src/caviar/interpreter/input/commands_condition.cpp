@@ -30,17 +30,19 @@ namespace caviar
 {
   namespace interpreter
   {
-    // used in order to remove 'if' or 'elseif' from the line and get the condition
+    // returns what follows the first word of the line ("" if only a comment)
     static std::string remove_the_first_word(const std::string &str)
     {
-      int i = 0;
-      while (isblank(str[i]))
-        i++;
-      while (!isblank(str[i]))
-        i++;
-      while (isblank(str[i]))
-        i++;
-      if (i > static_cast<int>(str.size()))
+      std::size_t i = 0;
+      const auto blank = [&]() { return isblank(static_cast<unsigned char>(str[i])); };
+      const auto space = [&]() { return isspace(static_cast<unsigned char>(str[i])); };
+      while (i < str.size() && space())
+        ++i;
+      while (i < str.size() && !space())
+        ++i;
+      while (i < str.size() && blank())
+        ++i;
+      if (i >= str.size() || space() || str[i] == '#')
         return "";
       return str.substr(i);
     }

@@ -420,7 +420,7 @@ namespace caviar
       int i = get_int();
       if (i < 0)
         error->all(FC_FILE_LINE_FUNC_LINE_COL, "expected a positive integer value.");
-      return int(expression(true));
+      return i;
     }
 
     double Parser::get_real()
@@ -433,7 +433,7 @@ namespace caviar
       double i = get_real();
       if (i < 0.0)
         error->all(FC_FILE_LINE_FUNC_LINE_COL, "expected a positive real value.");
-      return int(expression(true));
+      return i;
     }
 
     /*
@@ -633,16 +633,16 @@ namespace caviar
 
     double Parser::term(bool get)
     {
-      double left = primary(get);
+      double left = factor(get);
       for (;;)
       {
         switch (token_stream->current().kind)
         {
         case Kind::mul:
-          left *= primary(true);
+          left *= factor(true);
           break;
         case Kind::div:
-          if (auto d = primary(true))
+          if (auto d = factor(true))
           {
             left /= d;
             break;
@@ -651,7 +651,7 @@ namespace caviar
           break;
 
         case Kind::truediv:
-          if (auto d = primary(true))
+          if (auto d = factor(true))
           {
             left /= d;
             left = int(left);
@@ -661,7 +661,7 @@ namespace caviar
           break;
 
         case Kind::modulus:
-          if (auto d = primary(true))
+          if (auto d = factor(true))
           {
             left = std::fmod(left, d);
             break;
@@ -674,6 +674,26 @@ namespace caviar
         }
       }
       return 0; // WARNING
+    }
+
+    void Parser::skip_token()
+    {
+      get_new_token = true;
+      get_raw_token();
+    }
+
+    double Parser::factor(bool get)
+    {
+      if (get)
+        get_raw_token();
+      if (token_stream->current().kind == Kind::minus) // -2^2 is -4
+        return -factor(true);
+      if (token_stream->current().kind == Kind::plus)
+        return factor(true);
+      const double base = primary(false);
+      if (token_stream->current().kind == Kind::power) // right associative
+        return std::pow(base, factor(true));
+      return base;
     }
 
     double Parser::primary(bool get)
@@ -704,6 +724,23 @@ namespace caviar
         it = object_container->dictionary.find(var_name);
         if (it == object_container->dictionary.end())
         {
+          // built-in functions and pi, unless a variable has the same name
+          if (var_name == "pi")
+            return 3.14159265358979323846;
+          static const std::map<std::string, double (*)(double)> functions = {
+              {"sqrt", std::sqrt}, {"exp", std::exp}, {"log", std::log}, {"log10", std::log10},
+              {"sin", std::sin}, {"cos", std::cos}, {"tan", std::tan}, {"asin", std::asin},
+              {"acos", std::acos}, {"atan", std::atan}, {"abs", std::fabs}, {"floor", std::floor},
+              {"ceil", std::ceil}, {"round", std::round}};
+          const auto f = functions.find(var_name);
+          if (f != functions.end() && token_stream->current().kind == Kind::lp)
+          {
+            const double argument = expression(true);
+            if (token_stream->current().kind != Kind::rp)
+              error->all(FC_FILE_LINE_FUNC_LINE_COL, "')' expected");
+            skip_token();
+            return f->second(argument);
+          }
           error->all(FC_FILE_LINE_FUNC_LINE_COL, "unknown object name :" + var_name);
         }
         else if (it->second.type == object_handler::gdst("int_variable"))
@@ -732,7 +769,7 @@ namespace caviar
         auto e = expression(true);
         if (token_stream->current().kind != Kind::rp)
           error->all(FC_FILE_LINE_FUNC_LINE_COL, "')' expected");
-        get_raw_token();
+        skip_token(); // expression() left ')' to be read again
         return e;
       }
 

@@ -67,3 +67,7 @@ temperature, each with shake, rattle and m_shake.
 
 `python3 tests/t14-openmp/run.py /path/to/CAVIAR` (OpenMP build, needs numpy).
 Forces with 1 and 8 threads. A pass does not prove that there is no race.
+
+## t15-parser
+
+`python3 tests/t15-parser/run.py /path/to/CAVIAR`: CASL expressions and assignments.

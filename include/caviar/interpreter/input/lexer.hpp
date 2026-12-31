@@ -84,7 +84,8 @@ namespace caviar
       colon,
       comma,
       member,
-      unknown
+      unknown,
+      power
     };
 
     /**

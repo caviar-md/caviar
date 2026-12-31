@@ -218,6 +218,9 @@ namespace caviar
       case '%':
         return ct = {Kind::modulus};
 
+      case '^':
+        return ct = {Kind::power};
+
       case '(':
         return ct = {Kind::lp};
 

@@ -161,6 +161,8 @@ namespace caviar
        */
       double expression(bool);
       double term(bool);
+      double factor(bool get); // sign and '^', which binds tighter than * and /
+      void skip_token();       // drops the current token and reads the next
       double primary(bool);
 
       /**

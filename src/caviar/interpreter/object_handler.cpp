@@ -95,32 +95,60 @@ namespace caviar
 
       if (it->second.type == object_handler::gdst("int_variable"))
       {
-        auto t = parser->get_raw_token();
-        if (t.kind == caviar::interpreter::Kind::assign)
+        using caviar::interpreter::Kind;
+        auto &variable = object_container->int_variable[it->second.index];
+        const auto kind = parser->get_raw_token().kind;
+        if (kind == Kind::assign)
+          variable = parser->get_int();
+        else if (kind == Kind::asplus)
+          variable += parser->get_int();
+        else if (kind == Kind::asminus)
+          variable -= parser->get_int();
+        else if (kind == Kind::asmul)
+          variable = static_cast<int>(variable * parser->get_real());
+        else if (kind == Kind::asdiv)
         {
-          auto i = parser->get_int();
-          object_container->int_variable[it->second.index] = i;
-          return true;
+          const double divisor = parser->get_real();
+          if (divisor == 0)
+            error->all(FC_FILE_LINE_FUNC_PARSE, "division by zero");
+          variable = static_cast<int>(variable / divisor);
         }
+        else if (kind == Kind::plus && parser->get_raw_token().kind == Kind::plus) // i++
+          variable += 1;
+        else if (kind == Kind::minus && parser->get_raw_token().kind == Kind::minus) // i--
+          variable -= 1;
         else
-        {
           error->all(FC_FILE_LINE_FUNC_PARSE, "invalid operation");
-        }
+        return true;
       }
 
       if (it->second.type == object_handler::gdst("real_variable"))
       {
-        auto t = parser->get_raw_token();
-        if (t.kind == caviar::interpreter::Kind::assign)
+        using caviar::interpreter::Kind;
+        auto &variable = object_container->real_variable[it->second.index];
+        const auto kind = parser->get_raw_token().kind;
+        if (kind == Kind::assign)
+          variable = parser->get_real();
+        else if (kind == Kind::asplus)
+          variable += parser->get_real();
+        else if (kind == Kind::asminus)
+          variable -= parser->get_real();
+        else if (kind == Kind::asmul)
+          variable = (variable * parser->get_real());
+        else if (kind == Kind::asdiv)
         {
-          auto i = parser->get_real();
-          object_container->real_variable[it->second.index] = i;
-          return true;
+          const double divisor = parser->get_real();
+          if (divisor == 0)
+            error->all(FC_FILE_LINE_FUNC_PARSE, "division by zero");
+          variable = (variable / divisor);
         }
+        else if (kind == Kind::plus && parser->get_raw_token().kind == Kind::plus) // i++
+          variable += 1;
+        else if (kind == Kind::minus && parser->get_raw_token().kind == Kind::minus) // i--
+          variable -= 1;
         else
-        {
           error->all(FC_FILE_LINE_FUNC_PARSE, "invalid operation");
-        }
+        return true;
       }
 
       if (it->second.type == object_handler::gdst("real_3d_vector"))
