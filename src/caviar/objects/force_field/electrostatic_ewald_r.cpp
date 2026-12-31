@@ -77,6 +77,10 @@ namespace caviar
           FIND_OBJECT_BY_NAME(neighborlist, it)
           neighborlist = object_container->neighborlist[it->second.index];
         }
+        else if (string_cmp(t, "table")) // 0: call erfc and exp for every pair
+        {
+          GET_OR_CHOOSE_A_INT(use_table, "", "")
+        }
         else if (string_cmp(t, "set_atom_data") || string_cmp(t, "atom_data"))
         {
           FIND_OBJECT_BY_NAME(atom_data, it)
@@ -114,6 +118,26 @@ namespace caviar
       }
     }
 
+    // Table of (2 alpha / sqrt(pi) exp(-alpha^2 r^2) + erfc(alpha r) / r) / r^2
+    // against r^2, read with linear interpolation. The relative error is below
+    // 1e-6 (largest at the smallest distance); closer pairs are computed exactly.
+    void Electrostatic_ewald_r::make_table()
+    {
+      if (!table.empty() && table_alpha == alpha && table_cutoff == cutoff)
+        return;
+      const std::size_t points = 65536;
+      table_alpha = alpha;
+      table_cutoff = cutoff;
+      const double step = (cutoff * cutoff - table_start) / points;
+      table_scale = 1.0 / step;
+      table.resize(points + 2);
+      for (std::size_t n = 0; n < points + 2; ++n)
+      {
+        const double s = table_start + n * step, r = std::sqrt(s);
+        table[n] = (2 * alpha * FC_PIS_INV * std::exp(-alpha * alpha * s) + std::erfc(alpha * r) / r) / s;
+      }
+    }
+
     void Electrostatic_ewald_r::calculate_acceleration()
     {
       FC_OBJECT_VERIFY_SETTINGS
@@ -123,6 +147,10 @@ namespace caviar
       const auto &pos = atom_data->atom_struct_owned.position;
       const unsigned pos_size = pos.size();
       const auto alpha_sq = alpha * alpha;
+      const auto cutoff_sq = cutoff * cutoff;
+      if (use_table && cutoff > 0)
+        make_table();
+      const bool tabulated = use_table && cutoff > 0;
       double virialLocal = 0, virial_x = 0, virial_y = 0, virial_z = 0;
       const auto &nlist = neighborlist->neighlist;
 #ifdef CAVIAR_WITH_OPENMP
@@ -138,66 +166,54 @@ namespace caviar
         const auto type_i = atom_data->atom_struct_owned.type[i];
         const auto charge_i = atom_data->atom_type_params.charge[type_i];
         const auto mass_inv_i = atom_data->atom_type_params.mass_inv[type_i];
-        int id_i = atom_data->atom_struct_owned.id[i];
+        const int id_i = atom_data->atom_struct_owned.id[i];
         const auto mol_index_i = atom_data->atom_struct_owned.molecule_index[i];
+        const bool may_exclude = lambda_is_set && mol_index_i >= 0;
+        Vector3d<double> force_i{0, 0, 0};
 
         for (auto j : nlist[i])
         {
-          bool is_ghost = j >= pos_size;
-          Vector3d<double> pos_j;
-          double type_j;
-          int id_j;
-          int mol_index_j;
-
+          const bool is_ghost = j >= pos_size;
           if (is_ghost)
-          {
             j -= pos_size;
-            pos_j = atom_data->atom_struct_ghost.position[j];
-            type_j = atom_data->atom_struct_ghost.type[j];
-            id_j = atom_data->atom_struct_ghost.id[j];
-            mol_index_j = atom_data->atom_struct_ghost.molecule_index[j];
+
+          const auto rijml = (is_ghost ? atom_data->atom_struct_ghost.position[j] : pos[j]) - pos_i;
+          const auto rijml_sq = rijml * rijml;
+          if (rijml_sq == 0)
+            continue;
+
+          const int mol_index_j = may_exclude ? (is_ghost ? atom_data->atom_struct_ghost.molecule_index[j]
+                                                          : atom_data->atom_struct_owned.molecule_index[j])
+                                              : -1;
+          const bool same_molecule = may_exclude && mol_index_i == mol_index_j;
+
+          // Intramolecular pairs are always treated: their correction has no cutoff.
+          if (cutoff > 0 && rijml_sq > cutoff_sq && !same_molecule)
+            continue;
+
+          const auto type_j = is_ghost ? atom_data->atom_struct_ghost.type[j] : atom_data->atom_struct_owned.type[j];
+          const int id_j = is_ghost ? atom_data->atom_struct_ghost.id[j] : atom_data->atom_struct_owned.id[j];
+          // Scaling of intramolecular pairs: 0 excludes the pair. Atoms that
+          // are not part of a molecule have molecule_index -1.
+          const double lambda_ij = same_molecule ? lambda[type_i][type_j] : 1.0;
+
+          double sum_r_x;
+          if (tabulated && lambda_ij == 1.0 && rijml_sq >= table_start && rijml_sq < cutoff_sq)
+          {
+            const double x = (rijml_sq - table_start) * table_scale;
+            const auto n = static_cast<std::size_t>(x);
+            sum_r_x = table[n] + (x - n) * (table[n + 1] - table[n]);
           }
           else
           {
-            pos_j = atom_data->atom_struct_owned.position[j];
-            type_j = atom_data->atom_struct_owned.type[j];
-            id_j = atom_data->atom_struct_owned.id[j];
-            mol_index_j = atom_data->atom_struct_owned.molecule_index[j];
+            // The k-space sum contains every pair in full (erf part), so the
+            // real-space part is erfc + (lambda - 1): -erf for an excluded pair.
+            const auto rijml_norm = std::sqrt(rijml_sq);
+            const auto screened = std::erfc(alpha * rijml_norm) + lambda_ij - 1.0;
+            sum_r_x = (2 * alpha * FC_PIS_INV * std::exp(-alpha_sq * rijml_sq) + screened / rijml_norm) / rijml_sq;
           }
-          // Scaling of intramolecular pairs: 0 excludes the pair. Atoms that
-          // are not part of a molecule have molecule_index -1.
-          double lambda_ij = 1.0;
-          if (lambda_is_set && mol_index_i >= 0 && mol_index_i == mol_index_j)
-            lambda_ij = lambda[type_i][type_j];
 
-          const auto r_ij = pos_j - pos_i;
-
-          if (r_ij.x == 0 && r_ij.y == 0 && r_ij.z == 0)
-            continue;
-
-          const auto charge_j = atom_data->atom_type_params.charge[type_j];
-
-          const auto rijml = r_ij;
-          const auto rijml_sq = rijml * rijml;
-          const auto rijml_norm = std::sqrt(rijml_sq);
-          const auto erfc_arg = alpha * rijml_norm;
-
-          // Excluded pairs are always treated: their correction has no cutoff.
-          if (cutoff > 0 && rijml_sq > cutoff * cutoff && lambda_ij == 1.0)
-            continue;
-
-          // const auto sum_r = (2 * alpha * FC_PIS_INV * std::exp(-alpha_sq * rijml_sq) + std::erfc(erfc_arg) / rijml_norm) * (rijml / rijml_sq);
-
-          // const auto force = - k_electrostatic * charge_i * charge_j * sum_r;
-
-          // The k-space sum contains every pair in full (erf part), so the real-space
-          // part is erfc + (lambda - 1). For an excluded pair this is -erf.
-          const auto screened = std::erfc(erfc_arg) + lambda_ij - 1.0;
-          const auto sum_r_x = (2 * alpha * FC_PIS_INV * std::exp(-alpha_sq * rijml_sq) + screened / rijml_norm) * (1.0 / rijml_sq);
-
-          auto forceCoef = - k_electrostatic * charge_i * charge_j * sum_r_x;
-
-          ////
+          const double forceCoef = -k_electrostatic * charge_i * atom_data->atom_type_params.charge[type_j] * sum_r_x;
 
           if (id_i < id_j)
           {
@@ -206,20 +222,9 @@ namespace caviar
             virial_y += -forceCoef * rijml.y * rijml.y;
             virial_z += -forceCoef * rijml.z * rijml.z;
           }
-          auto force = forceCoef * rijml;
+          const auto force = forceCoef * rijml;
+          force_i += force;
 
-          ////
-
-#ifdef CAVIAR_WITH_OPENMP
-#pragma omp atomic
-          atom_data->atom_struct_owned.acceleration[i].x += force.x * mass_inv_i;
-#pragma omp atomic
-          atom_data->atom_struct_owned.acceleration[i].y += force.y * mass_inv_i;
-#pragma omp atomic
-          atom_data->atom_struct_owned.acceleration[i].z += force.z * mass_inv_i;
-#else
-          atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
-#endif
           if (!is_ghost)
           {
             const auto mass_inv_j = atom_data->atom_type_params.mass_inv[type_j];
@@ -236,6 +241,17 @@ namespace caviar
 #endif
           }
         }
+
+#ifdef CAVIAR_WITH_OPENMP
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].x += force_i.x * mass_inv_i;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].y += force_i.y * mass_inv_i;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].z += force_i.z * mass_inv_i;
+#else
+        atom_data->atom_struct_owned.acceleration[i] += force_i * mass_inv_i;
+#endif
       }
       //*/
 

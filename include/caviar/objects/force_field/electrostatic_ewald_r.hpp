@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <vector>
 #include "caviar/objects/force_field.hpp"
 
 namespace caviar
@@ -52,6 +53,14 @@ namespace caviar
       bool lambda_is_set = false;
       double k_electrostatic, alpha;
       Vector3d<double> external_field;
+
+    private:
+      // interpolation table of the pair force, used when 'cutoff' is set
+      void make_table();
+      static constexpr double table_start = 1.0; // r^2 of the first entry
+      int use_table = 1;
+      std::vector<double> table;
+      double table_scale = 0, table_alpha = -1, table_cutoff = -1;
     };
 
   } // force_field
