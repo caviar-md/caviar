@@ -1,0 +1,521 @@
+
+#=======================================================================
+# 
+# Copyright (C) 2019 by Morad Biagooi and Ehsan Nedaaee Oskoee.
+# 
+# This file is part of the CAVIAR package.
+# 
+# The CAVIAR package is free software; you can use it, redistribute
+# it, and/or modify it under the terms of the GNU Lesser General
+# Public License as published by the Free Software Foundation; either
+# version 3.0 of the License, or (at your option) any later version.
+# The full text of the license can be found in the file LICENSE at
+# the top level of the CAVIAR distribution.
+# 
+#=======================================================================
+
+# This script is generated with contribution of Fateme Mehdikhani
+# Corrected/Completed by Claude AI
+# Reviewed by Morad Biagooi
+
+#===== global variables
+
+real cutoff_max 9.0
+real ghost_cut 9.5
+
+real dt_all 0.001
+
+#===== Atom definition =====
+
+unique atom a_H1
+a_H1 type 1
+a_H1 position -.815 0 0
+
+
+unique atom a_H2
+a_H2 type 1
+a_H2 position .815 0 0
+
+
+unique atom a_O
+a_O type 0
+a_O position 0 .5794 0
+
+#========================
+
+unique atom m_H1
+m_H1 type 2
+m_H1 position 0.19 0.33 1.01
+
+unique atom m_H2
+m_H2 type 2
+m_H2 position  0.02 -1.08 -0.02
+
+unique atom m_H3
+m_H3 type 2
+m_H3 position -0.94 0.37 -0.42
+
+unique atom m_H4
+m_H4 type 2
+m_H4 position 0.82 0.42 -0.55
+
+
+unique atom m_C
+m_C type 3
+m_C position 0 0 0
+
+
+#===== Molecule definition =====
+
+unique molecule m_water
+
+m_water add_atom a_H1  #0
+m_water add_atom a_H2  #1
+m_water add_atom a_O   #2
+
+m_water position 0 0 0
+
+m_water atomic_bond 0 1 0 1.63
+m_water atomic_bond 1 2 0 1.0
+m_water atomic_bond 2 0 0 1.0
+
+
+#===== Molecule_group definition =====
+
+unique molecule_group mg
+
+#===== Molecule definition =====
+
+unique molecule m_methane
+
+m_methane add_atom m_H1  #0
+m_methane add_atom m_H2  #1
+m_methane add_atom m_H3  #2
+m_methane add_atom m_H4  #3
+m_methane add_atom m_C   #4
+
+m_methane position -8.5 0 0
+
+m_methane atomic_bond 4 0 0 1.092
+m_methane atomic_bond 4 1 0 1.092
+m_methane atomic_bond 4 2 0 1.092
+m_methane atomic_bond 4 3 0 1.092
+
+m_methane atomic_angle 0 4 1 0 1.891
+m_methane atomic_angle 0 4 2 0 1.891
+m_methane atomic_angle 0 4 3 0 1.891
+m_methane atomic_angle 1 4 2 0 1.891
+m_methane atomic_angle 1 4 3 0 1.891
+m_methane atomic_angle 2 4 3 0 1.891
+
+#===== Molecule definition =====
+
+unique molecule m_methane2
+
+m_methane2 add_atom m_H1  #5
+m_methane2 add_atom m_H2  #6
+m_methane2 add_atom m_H3  #7
+m_methane2 add_atom m_H4  #8
+m_methane2 add_atom m_C   #9
+
+m_methane2 position -5.5 0 0
+
+m_methane2 atomic_bond 4 0 0 1.092
+m_methane2 atomic_bond 4 1 0 1.092
+m_methane2 atomic_bond 4 2 0 1.092
+m_methane2 atomic_bond 4 3 0 1.092
+
+m_methane2 atomic_angle 0 4 1 0 1.891
+m_methane2 atomic_angle 0 4 2 0 1.891
+m_methane2 atomic_angle 0 4 3 0 1.891
+m_methane2 atomic_angle 1 4 2 0 1.891
+m_methane2 atomic_angle 1 4 3 0 1.891
+m_methane2 atomic_angle 2 4 3 0 1.891
+
+#===== Domain ======
+
+domain box dom
+dom xmin -12.5 xmax 12.5
+dom ymin -12.5 ymax 12.5
+dom zmin -12.5 zmax 12.5
+dom boundary_condition 1 1 1
+
+dom generate
+
+#===== Grid definition =====
+
+unique grid_1d gx
+unique grid_1d gy
+unique grid_1d gz
+
+# compact distribution
+gx min -11.5 max 11.5 segment 7
+gy min -11.5 max 11.5 segment 7
+gz min -11.5 max 11.5 segment 7
+
+
+
+gx generate
+gy generate
+gz generate
+
+#==== Distribution =====
+
+unique distribution d
+d molecule_group mg
+d molecule m_water
+d grid_1d_x gx 
+d grid_1d_y gy 
+d grid_1d_z gz
+d distribute_grid_3d
+
+
+#========== Atom_data
+
+atom_data basic adata
+adata ghost_cutoff ghost_cut
+
+adata k_b 1.0
+adata set_domain dom
+adata add_type_mass   0 15.99940   # oxygen
+adata add_type_charge 0 -0.8476  # oxygen
+adata add_type_radius 0 1.4146  # oxygen 
+
+adata add_type_mass   1 1.00800      # hydrogen
+adata add_type_charge 1 0.4238   # hydrogen
+adata add_type_radius 1 0.0836   # hydrogen
+
+adata add_type_mass   2 1.0      # hydrogen methane
+adata add_type_charge 2 0.07570    # hydrogen methane
+adata add_type_radius 2 0.0836   # hydrogen methane
+
+adata add_type_mass   3 12.0     # C methane
+adata add_type_charge 3 -0.30280        # C methane
+adata add_type_radius 3 0.77      #C methane // ??
+
+adata add_type_mass   4 1.0	 # hydrogen methane
+adata add_type_charge 4 0.07570    # hydrogen methane
+adata add_type_radius 4 0.0836   # hydrogen methane
+
+adata add_type_mass   5 12.0     # C methane
+adata add_type_charge 5 -0.30280        # C methane
+adata add_type_radius 5 0.77	  #C methane // ??
+
+
+adata add_molecule  m_methane
+adata add_molecule  m_methane2
+adata add_molecule_group mg
+adata add_random_velocity 1 1.0
+
+adata msd_process 1
+adata pressure_process 1 
+#adata n_r_df 0
+
+#===== Neighborlist
+
+neighborlist basic neigh 
+neigh set_atom_data adata
+neigh set_domain dom
+neigh cutoff cutoff_max
+neigh cutoff_extra_coef 1.0523
+neigh dt dt_all
+neigh make_verlet_list_from_cell_list
+neigh build_cell_list
+#neigh rebuild_test
+#neigh all_atom_test
+
+#===== force_field
+
+force_field lj f_lj 
+
+f_lj cutoff 9.0 # 
+
+f_lj epsilon_atom 0 .650629   # oxygen  water
+f_lj epsilon_atom 1 0     # hydrogen water
+f_lj epsilon_atom 2 .1317     # hydrogen methane
+f_lj epsilon_atom 3 .4577      # carbon methane
+f_lj epsilon_atom 4 .1317     # hydrogen methane
+f_lj epsilon_atom 5 .4577      # carbon methane
+
+f_lj sigma_atom 0 3.16557  # oxygen water
+f_lj sigma_atom 1 0   # hydrogen water
+f_lj sigma_atom 2 2.6495     # hydrogen methane
+f_lj sigma_atom 3 3.3996      # carbon methane
+f_lj sigma_atom 4 2.6495     # hydrogen methane
+f_lj sigma_atom 5 3.3996      # carbon methane
+
+f_lj lambda_e 0 0 1.0
+f_lj lambda_e 0 1 1.0
+f_lj lambda_e 0 2 1.0
+f_lj lambda_e 0 3 1.0
+
+f_lj lambda_e 1 0 1.0
+f_lj lambda_e 1 1 1.0
+f_lj lambda_e 1 2 1.0
+f_lj lambda_e 1 3 1.0
+
+f_lj lambda_e 2 0 1.0
+f_lj lambda_e 2 1 1.0
+f_lj lambda_e 2 2 1.0
+f_lj lambda_e 2 3 1.0
+
+f_lj lambda_e 3 0 1.0
+f_lj lambda_e 3 1 1.0
+f_lj lambda_e 3 2 1.0
+f_lj lambda_e 3 3 1.0
+
+
+
+f_lj set_neighborlist neigh
+
+f_lj set_atom_data adata
+f_lj set_domain dom
+f_lj ignore_intra_molecule
+
+
+
+
+#===== force_field
+
+force_field electrostatic_short_range f_elsh 
+f_elsh set_atom_data adata
+#f_elsh set_domain dom
+f_elsh k_electrostatic 1389.38550539
+f_elsh cutoff 9.0
+f_elsh beta 2.0 # a number between 1.0 to 6.0
+f_elsh set_neighborlist neigh
+
+f_elsh lambda 0 0 0.0
+f_elsh lambda 0 1 0.0
+f_elsh lambda 0 2 0.0
+f_elsh lambda 0 3 0.0
+
+f_elsh lambda 1 0 0.0
+f_elsh lambda 1 1 0.0
+f_elsh lambda 1 2 0.0
+f_elsh lambda 1 3 0.0
+
+f_elsh lambda 2 0 0.0
+f_elsh lambda 2 1 0.0
+f_elsh lambda 2 2 0.0
+f_elsh lambda 2 3 0.0
+
+f_elsh lambda 3 0 0.0
+f_elsh lambda 3 1 0.0
+f_elsh lambda 3 2 0.0
+f_elsh lambda 3 3 0.0
+
+#===== force_field
+
+force_field electrostatic_ewald_r f_ewr 
+f_ewr set_atom_data adata
+f_ewr k_electrostatic 1389.38550539
+f_ewr cutoff 9.0  
+f_ewr alpha 0.347
+f_ewr set_neighborlist neigh
+# exclude intramolecular electrostatics (types 0-3)
+f_ewr lambda 0 0 0.0
+f_ewr lambda 0 1 0.0
+f_ewr lambda 0 2 0.0
+f_ewr lambda 0 3 0.0
+f_ewr lambda 1 0 0.0
+f_ewr lambda 1 1 0.0
+f_ewr lambda 1 2 0.0
+f_ewr lambda 1 3 0.0
+f_ewr lambda 2 0 0.0
+f_ewr lambda 2 1 0.0
+f_ewr lambda 2 2 0.0
+f_ewr lambda 2 3 0.0
+f_ewr lambda 3 0 0.0
+f_ewr lambda 3 1 0.0
+f_ewr lambda 3 2 0.0
+f_ewr lambda 3 3 0.0
+
+#===============================
+
+force_field electrostatic_pppm f_ewk
+f_ewk set_atom_data adata
+f_ewk set_domain dom
+f_ewk k_electrostatic 1389.38550539 
+f_ewk alpha 0.347
+f_ewk grid 32      # mesh points per box edge (power of two)
+f_ewk order 5
+
+
+#===== force_field
+
+force_field spring_angle f_sa
+f_sa set_atom_data adata
+f_sa set_domain dom
+f_sa elastic_coef 0 329.95  #kj/mol/rad^2
+f_sa dissip_coef 0 0
+
+
+#===== force_field
+
+#force_field  umbrella_sampling f_us1
+
+#f_us1 elastic_coef 100.0
+#f_us1 set_atom_data adata
+#f_us1 set_domain dom
+#f_us1 atom_id 4
+#f_us1 step 20
+
+#===== force_field
+
+#force_field  umbrella_sampling f_us2
+
+#f_us2 elastic_coef 100.0
+#f_us2 set_atom_data adata
+#f_us2 set_domain dom
+#f_us2 atom_id 9
+#f_us2 step 20
+
+force_field  umbrella_sampling_g f_us
+
+f_us elastic_coef 10.0
+f_us set_atom_data adata
+f_us set_domain dom
+#f_us fixed_atom_id 0
+#f_us moving_atom_id 5
+f_us add_fixed_atom_id 0
+f_us add_fixed_atom_id 1
+f_us add_fixed_atom_id 2
+f_us add_fixed_atom_id 3
+f_us add_fixed_atom_id 4
+f_us add_moving_atom_id 5
+f_us add_moving_atom_id 6
+f_us add_moving_atom_id 7
+f_us add_moving_atom_id 8
+f_us add_moving_atom_id 9
+f_us reaction_coordinate x
+f_us initial_pulling 0.0
+f_us final_pulling 9.0
+f_us pulling_rate 0.000005   #0.001A/0.1fs   #0.001A/dt   #0.001A/step  
+f_us file_prefix "umb_p1"
+f_us step 500
+
+
+#==== Constraint
+constraint shake c_shake 
+c_shake dt dt_all
+c_shake set_atom_data adata
+c_shake set_domain dom
+#c_shake error_tolerance 0.01
+c_shake bond_type 0 1          #????????????????
+c_shake bond_type 1 1
+
+
+#==== Constraint
+
+constraint  nve c_nve
+c_nve kb 1.0
+c_nve temperature 2.47780164
+c_nve set_atom_data adata
+
+#==== Constraint
+
+constraint  Berendsen c_ber
+c_ber coupling 0.1 
+c_ber temperature 2.47780164
+c_ber dt dt_all
+c_ber set_atom_data adata
+
+
+constraint  Berendsen_barostat c_ber_bar
+c_ber_bar tp 0.1
+c_ber_bar kappa 0.74724251445
+c_ber_bar pressure 0.0000610193466
+c_ber_bar xi_max 0.01
+c_ber_bar step 10
+c_ber_bar dt dt_all
+c_ber_bar set_atom_data adata
+c_ber_bar set_domain dom
+#c_ber_bar  step 5        # Moving Average Part
+#c_ber_bar  export_data 1
+#c_ber_bar  ma_type 1
+#c_ber_bar  ma_window 10
+
+#====== writer 
+writer atom_data w1
+w1 set_atom_data adata
+w1 set_domain dom
+w1 xyz_step 1000
+w1 temperature_step 1000
+w1 pressure_step 1000
+w1 volume_step 1000
+w1 energy_step 1000
+w1 xyz_output_velocity 1
+w1 xyz_mpi_rank0 1
+w1 xyz_mpi_per_process 1
+w1 temperature_mpi_rank0 1
+w1 temperature_mpi_per_process 1
+w1 pressure_mpi_rank0 1
+w1 pressure_mpi_per_process 1
+w1 volume_mpi_rank0 1
+w1 volume_mpi_per_process 1
+w1 energy_mpi_rank0 1
+w1 energy_mpi_per_process 1
+
+#=====  simulator
+
+
+md_simulator basic sim 
+sim dt dt_all
+
+sim set_atom_data adata
+
+
+#sim integrator_type velocity_verlet
+sim integrator_type leap_frog
+
+
+sim add_force_field f_lj
+sim add_force_field f_ewr
+sim add_force_field f_ewk
+sim add_force_field f_sa
+#sim add_force_field f_us1
+#sim add_force_field f_us2
+sim add_force_field f_us
+
+sim add_neighborlist neigh
+
+sim add_writer w1
+
+sim add_constraint c_shake     
+
+sim dt dt_all
+
+sim add_constraint c_nve
+
+#f_us1 set_position 0 0 0 
+#f_us2 set_position 3 0 0 
+
+sim initial_step 0
+sim final_step 10000
+sim run
+
+sim remove_constraint c_nve
+
+sim add_constraint c_ber
+
+sim initial_step 10000
+sim final_step 300000
+sim run
+
+sim add_constraint c_ber_bar
+
+sim final_step_add 500000
+sim run
+
+#sim remove_constraint c_ber_bar
+
+
+#f_us init_metadata
+
+#sim final_step_add 1200000
+
+#sim run
+
+#f_us finish_metadata
+
