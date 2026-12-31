@@ -14,6 +14,8 @@
 //
 //========================================================================
 
+#include <cmath>
+#include <iomanip>
 #include "caviar/objects/constraint/nose_hoover.hpp"
 #include "caviar/objects/atom_data.hpp"
 #include "caviar/utility/interpreter_io_headers.hpp"
@@ -28,6 +30,10 @@ namespace caviar
     {
       FC_OBJECT_INITIALIZE_INFO
       dt = -1.0;
+      temperature = -1.0;
+      zeta = 0.0;
+      eta = 0.0;
+      output_step = 0;
       settings_verified = false;
       kb = 1.0;
       mass = -1.0;
@@ -83,6 +89,10 @@ namespace caviar
           if (temperature <= 0.0)
             error->all(FC_FILE_LINE_FUNC_PARSE, "Temperature have to non-negative.");
         }
+        else if (string_cmp(t, "output_step")) // log to o_nose_hoover.txt
+        {
+          GET_OR_CHOOSE_A_INT(output_step, "", "")
+        }
         else if (string_cmp(t, "set_atom_data") || string_cmp(t, "atom_data"))
         {
           FIND_OBJECT_BY_NAME(atom_data, it)
@@ -122,60 +132,49 @@ namespace caviar
       default:
         error->all(FC_FILE_LINE_FUNC, "this Nose-Hoover type is not implemented.  Expected type 1 or 2");
       }
+      if (temperature <= 0)
+        error->all(FC_FILE_LINE_FUNC, "temperature is not set.");
       settings_verified = true;
     }
 
+    /*
+     * One time-reversible step of the Nose-Hoover equations: half a step of
+     * the friction zeta, scaling of the velocities, the other half.
+     * The conserved quantity is
+     *   K + U + Q zeta^2 / 2 + g kb T eta,   eta = integral of zeta dt,
+     * with Q = 'mass' (type 1) or g kb T tau^2 (type 2).
+     * Uniform scaling keeps rigid bonds satisfied.
+     */
     void Nose_hoover::apply_thermostat(int64_t timestep, bool &recalculate_temperature)
-    { // step I
+    {
       if (!settings_verified)
         verify_settings();
       recalculate_temperature = true;
-      auto n_df = atom_data->degree_of_freedoms();
 
-      // Nose formalism (real-time)
-      auto g = n_df;
-
-      // Nose-Hoover formalism (virtual-time)
-      // auto g = n_df + 1;
-
-      auto temp_inst = atom_data->temperature();
-
-      if (temp_inst == 0)
-      {
-        output->warning("Temperature = 0. Nose_hoover thermostat step is ignored at " + std::to_string(timestep));
-      }
-
-      switch (type)
-      {
-      case (1):
-      {
-        zeta_dot = (-kb * n_df * temp_inst / mass) * ((g * temperature / (n_df * temp_inst)) - 1.0);
-      }
-      break;
-
-      case (2):
-      {
-        zeta_dot = (-1.0 / tau) * ((g * temperature / (n_df * temp_inst)) - 1.0);
-      }
-      break;
-
-      default:
-        error->all(FC_FILE_LINE_FUNC, "this Nose-Hoover type is not implemented. Expected type 1 or 2");
-      }
-
-      // a simple euler integration.
-      zeta += dt * zeta_dot;
-
-      // ------------------------------- // step II
-      // We can put both of these function (step_I and step_II) into one if the Euler
-      // integration is used.
+      const double g = atom_data->degree_of_freedoms();
+      const double target = g * kb * temperature; // equilibrium value of 2 K
+      const double Q = (type == 1) ? mass : target * tau * tau;
 
       auto &vel = atom_data->atom_struct_owned.velocity;
-      auto &acc = atom_data->atom_struct_owned.acceleration;
-      auto psize = acc.size();
-      for (unsigned int i = 0; i < psize; ++i)
+      const auto &atom_type = atom_data->atom_struct_owned.type;
+      double twice_kinetic = 0;
+      for (std::size_t i = 0; i < vel.size(); ++i)
+        twice_kinetic += atom_data->atom_type_params.mass[atom_type[i]] * (vel[i] * vel[i]);
+
+      zeta += 0.5 * dt * (twice_kinetic - target) / Q;
+      const double scale = std::exp(-zeta * dt);
+      for (auto &v : vel)
+        v = scale * v;
+      eta += zeta * dt;
+      zeta += 0.5 * dt * (twice_kinetic * scale * scale - target) / Q;
+
+      if (output_step > 0 && timestep % output_step == 0)
       {
-        acc[i] += -zeta * vel[i];
+        if (!log.is_open())
+          log.open("o_nose_hoover.txt");
+        // step, zeta, eta, energy of the heat bath
+        log << std::setprecision(12) << timestep << " " << zeta << " " << eta << " "
+            << 0.5 * Q * zeta * zeta + target * eta << std::endl;
       }
     }
 

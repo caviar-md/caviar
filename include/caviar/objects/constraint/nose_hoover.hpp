@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <fstream>
 #include "caviar/objects/constraint.hpp"
 
 namespace caviar
@@ -55,7 +56,15 @@ namespace caviar
             /**
              * additional degree of freedom related to the heat bath
              */
-            double zeta, zeta_dot;
+            double zeta;
+
+            /**
+             * time integral of zeta, needed for the conserved quantity
+             */
+            double eta;
+
+            int output_step;
+            std::ofstream log;
 
             /**
              * timestep value
