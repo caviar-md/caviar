@@ -119,9 +119,7 @@ namespace caviar
       auto cutoff_sq = cutoff * cutoff;
       auto dt_sq_inv = 1.0 / std::sqrt(dt);
       const auto &nlist = neighborlist->neighlist;
-#ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
-#endif
+// serial: the loop draws from one shared random number generator
       for (unsigned int i = 0; i < nlist.size(); ++i)
       {
 #ifdef CAVIAR_WITH_MPI
@@ -166,7 +164,7 @@ namespace caviar
           auto force_conserv = conserv_coef_ij * w_r;
           auto force_dissip = -dissip_coef_ij * w_r * w_r * (dr_norm * dv);
           auto force_rand = sigma * w_r * alpha * dt_sq_inv;
-          auto force = -(force_conserv + force_dissip + 0.0 * force_rand) * dr_norm;
+          auto force = -(force_conserv + force_dissip + 1.0 * force_rand) * dr_norm;
           atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
           if (!is_ghost)
           {
