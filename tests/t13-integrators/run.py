@@ -44,7 +44,7 @@ def script(integrator, constraint, steps, dt, extra=()):
     return "\n".join(s) + "\n"
 
 
-def run(binary, text):
+def run(binary, text, log=None):
     with tempfile.TemporaryDirectory() as d:
         open(os.path.join(d, "in.casl"), "w").write(text)
         r = subprocess.run([os.path.abspath(binary), "-i", "in.casl"], cwd=d, capture_output=True, text=True, timeout=250)
@@ -52,6 +52,8 @@ def run(binary, text):
         if not os.path.exists(path):
             raise RuntimeError(r.stdout[-400:])
         lines = open(path).read().split("\n")
+        if log is not None:
+            log.append(np.loadtxt(os.path.join(d, "o_nose_hoover.txt")))
     n = 2 * NMOL
     return [np.array([l.split() for l in lines[i + 2:i + 2 + n]], float) for i in range(0, len(lines) - n, n + 2)]
 
@@ -90,6 +92,27 @@ def main(binary):
                 passed = False
                 print(f"{integrator:16s}{constraint:8s} did not run  FAIL  {str(e)[-150:]}")
             ok &= passed
+
+    # Nose-Hoover: conserved quantity (energy + heat bath) and mean temperature
+    kT = 2.0
+    nh = ["constraint nose_hoover th", "th type 2", "th tau 0.5", f"th temperature {kT}", "th kb 1.0",
+          "th dt 0.005", "th set_atom_data ad", "th output_step 1", "sim add_constraint th"]
+    for integrator in ("leap_frog", "velocity_verlet"):
+        try:
+            steps, log = 8000, []
+            frames = run(binary, script(integrator, "shake", steps, 0.005, nh), log)[1:]
+            a = np.array([analyse(f) for f in frames])
+            bath = log[0][:: steps // 50, 3][: len(a)]
+            total = a[: len(bath), 0] + bath
+            drift = np.abs(total - total[0]).max() / a[:, 1].mean()
+            got = a[10:, 1].mean() / (0.5 * (5 * NMOL - 3))
+            passed = drift < 5e-3 and abs(got / kT - 1) < 0.05
+            print(f"nose_hoover     {integrator:16s} conserved drift/kinetic {drift:.1e}  kT {got:.3f} (target {kT})"
+                  f"  {'PASS' if passed else 'FAIL'}")
+        except Exception as e:
+            passed = False
+            print(f"nose_hoover     {integrator:16s} did not run  FAIL  {str(e)[-150:]}")
+        ok &= passed
 
     # Langevin: 5 degrees of freedom per rigid molecule, whatever the masses
     kT = 2.0

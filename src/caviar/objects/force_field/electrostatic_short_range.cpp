@@ -149,7 +149,7 @@ namespace caviar
       bool get_pressure_process = atom_data->get_pressure_process();
 
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned int i = 0; i < nlist.size(); ++i)
       {
@@ -224,7 +224,19 @@ namespace caviar
             virialLocal += -forceCoef * dr_sq;
           }
 
+#ifdef CAVIAR_WITH_OPENMP
+          {
+          const Vector3d<double> add = force_shifted * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].z += add.z;
+          }
+#else
           atom_data->atom_struct_owned.acceleration[i] += force_shifted * mass_inv_i;
+#endif
 
           if (!is_ghost)
           {
@@ -253,7 +265,19 @@ namespace caviar
           // atom_data->add_to_external_virial(force, i, p_i);
         }
 
+#ifdef CAVIAR_WITH_OPENMP
+        {
+        const Vector3d<double> add = force * mass_inv_i;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].z += add.z;
+        }
+#else
         atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
       }
 
       atom_data->virialForce += virialLocal;

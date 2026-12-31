@@ -95,7 +95,7 @@ namespace caviar
       const auto &nb = neighborlist->neigh_bin;
       double virialLocal = 0;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned int i = 0; i < pos.size(); ++i)
       {
@@ -155,7 +155,19 @@ namespace caviar
 
             auto force = 4 * eps_ij * (-12 * rho_12_inv * dr_sq_inv + 6 * rho_6_inv * dr_sq_inv + +12 * rho_c_12_inv * r_c_sq_inv - 6 * rho_c_6_inv * r_c_sq_inv) * dr;
 
+#ifdef CAVIAR_WITH_OPENMP
+            {
+            const Vector3d<double> add = force * mass_inv_i;
+#pragma omp atomic
+            atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+            atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+            atom_data->atom_struct_owned.acceleration[i].z += add.z;
+            }
+#else
             atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
             if (!is_ghost)
             {
 #ifdef CAVIAR_WITH_OPENMP

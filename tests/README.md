@@ -62,3 +62,8 @@ and rebuilds the neighbor list in every step (`neigh rebuild_test`).
 `python3 tests/t13-integrators/run.py /path/to/CAVIAR` (needs numpy).
 Energy conservation of leap frog and velocity Verlet, and the Langevin
 temperature, each with shake, rattle and m_shake.
+
+## t14-openmp
+
+`python3 tests/t14-openmp/run.py /path/to/CAVIAR` (OpenMP build, needs numpy).
+Forces with 1 and 8 threads. A pass does not prove that there is no race.

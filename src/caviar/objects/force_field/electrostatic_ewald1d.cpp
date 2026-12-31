@@ -165,7 +165,7 @@ namespace caviar
 
       const auto &nlist = neighborlist->neighlist;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned i = 0; i < pos_size; ++i)
       {
@@ -242,7 +242,19 @@ namespace caviar
           }
           auto force = forceCoef * r_ij;
 
+#ifdef CAVIAR_WITH_OPENMP
+          {
+          const Vector3d<double> add = force * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].z += add.z;
+          }
+#else
           atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
           if (!is_ghost)
           {
             const auto mass_inv_j = atom_data->atom_type_params.mass_inv[type_j];
@@ -295,7 +307,19 @@ namespace caviar
           // atom_data->add_to_external_virial(force, i, p_i);
         }
 
+#ifdef CAVIAR_WITH_OPENMP
+        {
+        const Vector3d<double> add = force * mass_inv_i;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+        atom_data->atom_struct_owned.acceleration[i].z += add.z;
+        }
+#else
         atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
 
         //*/
       }
@@ -315,7 +339,19 @@ namespace caviar
 
           //const auto force = charge_i * field (pos_i);  //
           const auto force = charge_i * field (i);  //
-          atom_data -> atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#ifdef CAVIAR_WITH_OPENMP
+          {
+          const Vector3d<double> add = force * mass_inv_i;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].z += add.z;
+          }
+#else
+          atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
 
         }
       */

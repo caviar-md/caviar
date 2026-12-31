@@ -120,7 +120,7 @@ namespace caviar
       auto cutoff_sq = cutoff * cutoff;
       const auto &nlist = neighborlist->neighlist;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned i = 0; i < nlist.size(); ++i)
       {
@@ -138,7 +138,19 @@ namespace caviar
         const auto rad_i = a_radius[type_i];
 
         if (mass_inv_i > 0)
+#ifdef CAVIAR_WITH_OPENMP
+          {
+          const Vector3d<double> add = gravity;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+          atom_data->atom_struct_owned.acceleration[i].z += add.z;
+          }
+#else
           atom_data->atom_struct_owned.acceleration[i] += gravity;
+#endif
         for (auto j : nlist[i])
         {
           // std::cout << "s: " << atom_data -> atom_struct_owned.acceleration .size() << "\n";
@@ -206,7 +218,19 @@ namespace caviar
             auto force = -fn * e;
 
             if (mass_inv_i > 0)
+#ifdef CAVIAR_WITH_OPENMP
+              {
+              const Vector3d<double> add = force * mass_inv_i;
+#pragma omp atomic
+              atom_data->atom_struct_owned.acceleration[i].x += add.x;
+#pragma omp atomic
+              atom_data->atom_struct_owned.acceleration[i].y += add.y;
+#pragma omp atomic
+              atom_data->atom_struct_owned.acceleration[i].z += add.z;
+              }
+#else
               atom_data->atom_struct_owned.acceleration[i] += force * mass_inv_i;
+#endif
 
             if (!is_ghost)
             {

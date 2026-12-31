@@ -120,7 +120,7 @@ namespace caviar
       auto &mass_inv = atom_data->atom_type_params.mass_inv;
       double virialLocal = 0;
 #ifdef CAVIAR_WITH_OPENMP
-#pragma omp parallel for
+#pragma omp parallel for reduction(+ : virialLocal)
 #endif
       for (unsigned int i = 0; i < atom_data->molecule_struct_owned.size(); i++)
       {
